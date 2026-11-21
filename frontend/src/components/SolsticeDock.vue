@@ -12,8 +12,9 @@ function run(): void {
 
 <template>
   <aside class="dock">
-    <div class="head">
-      <span class="title">Solstice</span>
+    <div class="tools">
+      <button class="fr-btn primary small" type="button" @click="run">执行</button>
+      <button class="fr-btn ghost small" type="button" @click="workspace.script = ''">清空</button>
       <button class="ask" type="button" title="语法" aria-label="语法" @click="ui.helpOpen = true">?</button>
       <span class="spacer" />
       <button class="fr-icon-btn tiny" type="button" title="收起" @click="ui.solsticeOpen = false">
@@ -21,10 +22,6 @@ function run(): void {
           <path d="M9 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
       </button>
-    </div>
-    <div class="tools">
-      <button class="fr-btn primary small" type="button" @click="run">执行</button>
-      <button class="fr-btn ghost small" type="button" @click="workspace.script = ''">清空</button>
     </div>
     <textarea
       v-model="workspace.script"
@@ -49,26 +46,11 @@ function run(): void {
   flex: 0 0 auto;
 }
 
-.head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 36px;
-  padding: 0 8px 0 12px;
-  border-bottom: 1px solid var(--fr-border);
-}
-
-.title {
-  font-size: 12.5px;
-  font-weight: 650;
-  letter-spacing: .2px;
-}
-
 .ask {
   display: grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   padding: 0;
   border: 1px solid var(--fr-border);
   border-radius: 50%;
@@ -79,6 +61,7 @@ function run(): void {
   font-weight: 600;
   line-height: 1;
   cursor: pointer;
+  flex: 0 0 auto;
   transition: border-color .13s, color .13s;
 }
 
@@ -100,10 +83,11 @@ function run(): void {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 34px;
-  padding: 0 10px;
+  height: 38px;
+  padding: 0 8px 0 10px;
   border-bottom: 1px solid var(--fr-border);
   background: var(--fr-surface-alt);
+  flex: 0 0 auto;
 }
 
 .small {

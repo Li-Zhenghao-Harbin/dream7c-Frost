@@ -16,7 +16,7 @@ const collapsed = ref<Set<string>>(new Set())
 const focused = ref('')
 /** 正在拖的文件路径，drop 前一直保留，方便统计整批。 */
 const dragging = ref<string[]>([])
-const drop = ref<{ path: string; pos: 'before' | 'after' | 'inside' } | null>(null)
+const drop = ref<{ path: string; pos: 'before' | 'after' | 'inside' | 'root' } | null>(null)
 
 const tree = computed(() => buildFileTree(workspace.files, workspace.settings.folderPath))
 const rows = computed<TreeRow[]>(() =>
@@ -295,15 +295,34 @@ function onDragOver(event: DragEvent, row: TreeRow): void {
     return
   }
   const entry = row.node.entry
-  if (!entry || !draggedEntries().every(file => dirKey(file.path) === dirKey(entry.path))) {
+  if (!entry) {
     drop.value = null
     return
   }
+  // 跨目录也允许落在文件行上：先移进它所在目录，再插到它前/后。
   event.preventDefault()
   if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
   const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
   const pos = event.clientY < box.top + box.height / 2 ? 'before' : 'after'
   drop.value = { path: entry.path, pos }
+}
+
+/** 列表空白处是工作目录根：把文件从子目录拖出来最顺手的地方。 */
+function onListDragOver(event: DragEvent): void {
+  if (!dragging.value.length) return
+  if ((event.target as HTMLElement | null)?.closest('.row')) return
+  event.preventDefault()
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+  drop.value = { path: workspace.settings.folderPath, pos: 'root' }
+}
+
+async function onListDrop(event: DragEvent): Promise<void> {
+  if (drop.value?.pos !== 'root') return
+  event.preventDefault()
+  const moving = draggedEntries()
+  dragging.value = []
+  drop.value = null
+  if (moving.length) await workspace.dropFiles(moving, workspace.settings.folderPath)
 }
 
 function onDragLeave(event: DragEvent, row: TreeRow): void {
@@ -329,21 +348,14 @@ async function onDrop(event: DragEvent, row: TreeRow): Promise<void> {
     await workspace.moveFiles(moving, row.node.path)
     return
   }
+  if (target.pos === 'root') {
+    await workspace.dropFiles(moving, workspace.settings.folderPath)
+    return
+  }
 
   const entry = row.node.entry
   if (!entry) return
-  const dir = dirOf(entry.path)
-  const key = dirPathKey(dir)
-  const siblings = workspace.files.filter(file => dirKey(file.path) === key)
-  const movingPaths = new Set(moving.filter(file => dirKey(file.path) === key).map(file => file.path))
-  if (!movingPaths.size) return
-
-  const rest = siblings.filter(file => !movingPaths.has(file.path)).map(file => file.name)
-  let index = rest.indexOf(entry.name)
-  if (index < 0) index = rest.length
-  if (target.pos === 'after') index += 1
-  rest.splice(index, 0, ...moving.filter(file => movingPaths.has(file.path)).map(file => file.name))
-  await workspace.reorderFiles(dir, rest)
+  await workspace.dropFiles(moving, dirOf(entry.path), { name: entry.name, after: target.pos === 'after' })
 }
 
 function dropClass(row: TreeRow): string {
@@ -396,7 +408,15 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
       </button>
     </div>
 
-    <div ref="listEl" class="list" tabindex="0" @keydown="onKey">
+    <div
+      ref="listEl"
+      class="list"
+      :class="{ 'root-drop': drop?.pos === 'root' }"
+      tabindex="0"
+      @keydown="onKey"
+      @dragover="onListDragOver"
+      @drop="onListDrop"
+    >
       <button
         v-for="row in rows"
         :key="row.node.path"
@@ -466,6 +486,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
         <span v-if="row.hint" class="row-hint">{{ row.hint }}</span>
       </button>
       <p v-if="!rows.length" class="empty">{{ query.trim() ? '没有匹配' : '没有文件' }}</p>
+      <div v-if="dragging.length" class="root-hint">拖到空白处移到工作目录</div>
     </div>
 
     <Teleport to="body">
@@ -531,6 +552,12 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
   padding: 2px 8px 10px;
   overflow: auto;
   outline: none;
+  transition: background .12s, box-shadow .12s;
+}
+
+.list.root-drop {
+  background: var(--fr-primary-soft);
+  box-shadow: inset 0 0 0 1px var(--fr-primary);
 }
 
 .row {
@@ -643,6 +670,22 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
   color: var(--fr-faint);
   font-size: 12.5px;
   text-align: center;
+}
+
+.root-hint {
+  margin: 10px 4px 0;
+  padding: 9px 8px;
+  border: 1px dashed var(--fr-border);
+  border-radius: 7px;
+  color: var(--fr-faint);
+  font-size: 11.5px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.list.root-drop .root-hint {
+  border-color: var(--fr-primary);
+  color: var(--fr-primary-dark);
 }
 
 .ctx {

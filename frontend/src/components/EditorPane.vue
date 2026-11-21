@@ -39,7 +39,7 @@ function focus(): void {
 </script>
 
 <template>
-  <section class="pane" :class="{ focused: workspace.layout !== 'single' && workspace.active === pane }" @mousedown="focus">
+  <section class="pane" @mousedown="focus">
     <div v-if="!doc.name" class="empty">
       <p>选择一个文件</p>
       <button class="fr-btn" type="button" @click.stop="workspace.createNewFile(pane)">新建</button>
@@ -74,10 +74,6 @@ function focus(): void {
   min-height: 0;
   flex: 1;
   background: var(--fr-surface);
-}
-
-.pane.focused {
-  box-shadow: inset 0 0 0 1px #cfe0f7;
 }
 
 .editor {

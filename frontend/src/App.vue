@@ -209,13 +209,27 @@ onBeforeUnmount(() => {
       <div v-if="ui.sidebar" class="vbar" role="separator" @mousedown="dragSidebar" />
 
       <div class="work">
-        <DocTabs />
-
         <div class="panes" :class="workspace.layout">
-          <EditorPane :pane="0" :style="splitStyle[0]" />
+          <section
+            class="group"
+            :class="{ focused: workspace.layout !== 'single' && workspace.active === 0 }"
+            :style="splitStyle[0]"
+            @mousedown="workspace.setActive(0)"
+          >
+            <DocTabs :pane="0" />
+            <EditorPane :pane="0" />
+          </section>
           <template v-if="workspace.layout !== 'single'">
             <div class="hbar" :class="workspace.layout" role="separator" @mousedown="dragSplit" />
-            <EditorPane :pane="1" :style="splitStyle[1]" />
+            <section
+              class="group"
+              :class="{ focused: workspace.active === 1 }"
+              :style="splitStyle[1]"
+              @mousedown="workspace.setActive(1)"
+            >
+              <DocTabs :pane="1" />
+              <EditorPane :pane="1" />
+            </section>
           </template>
         </div>
 
@@ -281,6 +295,21 @@ onBeforeUnmount(() => {
 
 .panes.vertical {
   flex-direction: row;
+}
+
+/* 一组 = 自己的标签栏 + 编辑面，和 VS Code 的编辑组一致 */
+.group {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--fr-surface);
+}
+
+.group.focused {
+  box-shadow: inset 0 0 0 1px #cfe0f7;
 }
 
 .vbar {

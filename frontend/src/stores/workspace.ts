@@ -95,8 +95,12 @@ export const useWorkspace = defineStore('workspace', () => {
   const fileOrder = ref<Record<string, string[]>>({})
   const docs = ref<DocState[]>([])
   const paneIndex = ref<[number, number]>([-1, -1])
+  /** 每个窗格自己的标签列表，存的是文档池下标；两个列表互不重叠。 */
+  const paneTabs = ref<[number[], number[]]>([[], []])
   const layout = ref<Layout>('single')
   const active = ref(0)
+  /** 正在拖的标签下标，两个标签栏共享。 */
+  const draggingTab = ref(-1)
   const output = ref<OutputState>({ label: '', text: '', kind: 'ok', tab: 'output' })
   const logs = ref<string[]>([])
   const ans = ref('')
@@ -113,7 +117,6 @@ export const useWorkspace = defineStore('workspace', () => {
     const index = paneIndex.value[pane] ?? -1
     return index >= 0 ? docs.value[index] ?? BLANK_DOC : BLANK_DOC
   }
-  const docIndexOf = (pane: number): number => paneIndex.value[pane] ?? -1
   const activeDoc = computed<DocState>(() => docAt(active.value))
   const anyDirty = computed(() => docs.value.some(doc => doc.dirty))
   const hasDocs = computed(() => docs.value.length > 0)
@@ -195,7 +198,9 @@ export const useWorkspace = defineStore('workspace', () => {
     doc.histIndex = 0
     doc.histTime = 0
     docs.value.push(doc)
-    paneIndex.value[pane] = docs.value.length - 1
+    const index = docs.value.length - 1
+    paneIndex.value[pane] = index
+    paneTabs.value[pane].push(index)
     return doc
   }
 
@@ -213,10 +218,18 @@ export const useWorkspace = defineStore('workspace', () => {
     caret.value = { line: 1, col: 1 }
   }
 
-  /** 把第 index 个文档显示在指定窗格；用于点击标签。 */
+  /** 把第 index 个文档显示在指定窗格；已在另一组时切到那一组，不复制标签。 */
   function activateDoc(index: number, pane?: number): void {
     if (index < 0 || index >= docs.value.length) return
     const target = pane ?? active.value
+    if (!paneTabs.value[target].includes(index)) {
+      const home = paneTabs.value[0].includes(index) ? 0 : paneTabs.value[1].includes(index) ? 1 : -1
+      if (home >= 0) {
+        activateDoc(index, home)
+        return
+      }
+      paneTabs.value[target].push(index)
+    }
     if (target === 1 && layout.value === 'single') layout.value = 'vertical'
     paneIndex.value[target] = index
     active.value = target
@@ -227,31 +240,69 @@ export const useWorkspace = defineStore('workspace', () => {
     })
   }
 
+  /** 在当前窗格的标签之间循环。 */
   function cycleDoc(delta: number): void {
-    if (docs.value.length < 2) return
-    const current = paneIndex.value[active.value]
-    const base = current >= 0 ? current : 0
-    activateDoc((base + delta + docs.value.length) % docs.value.length)
+    const tabs = paneTabs.value[active.value]
+    if (tabs.length < 2) return
+    const at = Math.max(0, tabs.indexOf(paneIndex.value[active.value]))
+    activateDoc(tabs[(at + delta + tabs.length) % tabs.length], active.value)
+  }
+
+  /** 把一个标签搬到另一组（或同组内换位）。 */
+  function moveTab(index: number, pane: number, before: number | null = null): void {
+    const fromIsFirst = paneTabs.value[0].includes(index)
+    if (!fromIsFirst && !paneTabs.value[1].includes(index)) return
+    const from: 0 | 1 = fromIsFirst ? 0 : 1
+    const to: 0 | 1 = pane === 1 ? 1 : 0
+    if (from === to && before !== null && paneTabs.value[from].indexOf(index) === before) return
+
+    const source = paneTabs.value[from]
+    const fromAt = source.indexOf(index)
+    source.splice(fromAt, 1)
+    const target = paneTabs.value[to]
+    let at = before === null ? target.length : before
+    if (from === to && fromAt < at) at -= 1
+    at = Math.max(0, Math.min(at, target.length))
+    target.splice(at, 0, index)
+
+    if (from !== to) {
+      if (paneIndex.value[from] === index) {
+        paneIndex.value[from] = source.length ? source[Math.min(fromAt, source.length - 1)] : -1
+      }
+      if (to === 1 && layout.value === 'single') layout.value = 'vertical'
+    }
+    paneIndex.value[to] = index
+    active.value = to
+    caret.value = { line: 1, col: 1 }
+    scheduleStats()
+    requestAnimationFrame(() => {
+      document.querySelector<HTMLTextAreaElement>(`[data-editor="${to}"]`)?.focus()
+    })
   }
 
   function dropDoc(index: number): void {
     docs.value.splice(index, 1)
     for (let pane = 0; pane < 2; pane += 1) {
-      const current = paneIndex.value[pane]
-      if (current === index) {
-        paneIndex.value[pane] = docs.value.length ? Math.min(index, docs.value.length - 1) : -1
-      } else if (current > index) {
-        paneIndex.value[pane] = current - 1
+      const tabs = paneTabs.value[pane]
+      const at = tabs.indexOf(index)
+      if (at >= 0) tabs.splice(at, 1)
+      // 先按池下标左移，再挑接替的活动标签，避免指向已挪位的下标。
+      const shifted = tabs.map(item => (item > index ? item - 1 : item))
+      paneTabs.value[pane] = shifted
+      if (paneIndex.value[pane] === index) {
+        paneIndex.value[pane] = shifted.length ? shifted[Math.min(at, shifted.length - 1)] : -1
+      } else if (paneIndex.value[pane] > index) {
+        paneIndex.value[pane] -= 1
       }
     }
-    if (layout.value !== 'single') {
-      if (paneIndex.value[0] < 0 || paneIndex.value[1] < 0) {
-        layout.value = 'single'
-      } else if (paneIndex.value[0] === paneIndex.value[1]) {
-        const other = docs.value.findIndex((_, i) => i !== paneIndex.value[1])
-        if (other >= 0) paneIndex.value[0] = other
-        else layout.value = 'single'
-      }
+    // 有一组空了就收成单栏，另一组的标签整体接过来，避免标签丢失。
+    if (layout.value !== 'single' && (!paneTabs.value[0].length || !paneTabs.value[1].length)) {
+      const keep = paneTabs.value[0].length ? 0 : 1
+      paneTabs.value[0] = [...paneTabs.value[keep]]
+      paneIndex.value[0] = paneIndex.value[keep]
+      paneTabs.value[1] = []
+      paneIndex.value[1] = -1
+      layout.value = 'single'
     }
     if (layout.value === 'single') active.value = 0
     caret.value = { line: 1, col: 1 }
@@ -493,13 +544,25 @@ export const useWorkspace = defineStore('workspace', () => {
     await deleteFiles([entry])
   }
 
-  /** 拖到另一个文件夹：逐个移动，重名由后端追加序号；已打开的标签跟着换路径。 */
-  async function moveFiles(entries: FileEntry[], targetDir: string): Promise<void> {
-    const moving = entries.filter(entry => dirKey(entry.path) !== dirPathKey(targetDir))
-    if (!moving.length) return
+  /**
+   * 拖拽落点：需要时先把文件移到目标目录，再按落点插到 anchor 前后。
+   * anchor 为 null 表示只移动、不改顺序（拖到文件夹行或根目录上）。
+   */
+  async function dropFiles(
+    entries: FileEntry[],
+    targetDir: string,
+    anchor: { name: string; after: boolean } | null = null,
+  ): Promise<void> {
+    if (!entries.length) return
+    const key = dirPathKey(targetDir)
+    const moving = entries.filter(entry => dirKey(entry.path) !== key)
     try {
-      const landed: string[] = []
-      for (const entry of moving) {
+      const landed: { name: string; path: string }[] = []
+      for (const entry of entries) {
+        if (dirKey(entry.path) === key) {
+          landed.push({ name: entry.name, path: entry.path })
+          continue
+        }
         const payload = await api.moveFile(entry.path, targetDir)
         for (const doc of docs.value) {
           if (doc.path === entry.path) {
@@ -507,18 +570,35 @@ export const useWorkspace = defineStore('workspace', () => {
             doc.name = payload.name
           }
         }
-        landed.push(payload.path)
+        landed.push({ name: payload.name, path: payload.path })
       }
-      const label = targetDir.split(/[\\/]/).filter(Boolean).pop() ?? targetDir
-      log(`移动 ${moving.length} 个文件到 ${label}`)
-      toast(`已移动 ${moving.length} 个文件`)
-      ui().selection = landed
-      await refreshFiles()
-      ui().selected = files.value.find(file => file.path === landed[0]) ?? null
+      if (moving.length) {
+        await refreshFiles()
+        const label = targetDir.split(/[\\/]/).filter(Boolean).pop() ?? targetDir
+        log(`移动 ${moving.length} 个文件到 ${label}`)
+        toast(`已移动 ${moving.length} 个文件`)
+      }
+      ui().selection = landed.map(item => item.path)
+      ui().selected = files.value.find(file => file.path === landed[0]?.path) ?? null
       ui().selectedDir = targetDir
+      if (!anchor) return
+
+      const landedNames = new Set(landed.map(item => item.name.toLowerCase()))
+      const siblings = files.value.filter(file => dirKey(file.path) === key)
+      const rest = siblings.filter(file => !landedNames.has(file.name.toLowerCase())).map(file => file.name)
+      let index = rest.findIndex(name => name.toLowerCase() === anchor.name.toLowerCase())
+      if (index < 0) index = rest.length
+      else if (anchor.after) index += 1
+      const names = [...rest.slice(0, index), ...landed.map(item => item.name), ...rest.slice(index)]
+      await reorderFiles(targetDir, names)
     } catch (error) {
       fail(error)
     }
+  }
+
+  /** 拖到文件夹行上：只移动，顺序按名称落在已知项之后。 */
+  async function moveFiles(entries: FileEntry[], targetDir: string): Promise<void> {
+    await dropFiles(entries, targetDir, null)
   }
 
   /** 拖拽排序：只影响同一目录内的显示顺序，落一份偏好到配置目录。 */
@@ -725,8 +805,16 @@ export const useWorkspace = defineStore('workspace', () => {
 
   function setLayout(next: Layout): void {
     if (next !== 'single') {
-      const second = paneIndex.value[1]
-      if (second < 0 || second === paneIndex.value[0]) seedPairDoc()
+      // 新的一组要有自己的标签：先沿用「分栏时新建文档」的设置起一个。
+      if (!paneTabs.value[1].length) seedPairDoc()
+      if (paneIndex.value[1] < 0) paneIndex.value[1] = paneTabs.value[1][0] ?? -1
+    } else {
+      // 取消分栏时把第二组的标签合并回第一组，标签不丢。
+      if (paneTabs.value[1].length) paneTabs.value[0].push(...paneTabs.value[1])
+      if (paneIndex.value[1] >= 0) paneIndex.value[0] = paneIndex.value[1]
+      paneTabs.value[1] = []
+      paneIndex.value[1] = -1
+      active.value = 0
     }
     layout.value = next
     if (next === 'single') active.value = 0
@@ -971,6 +1059,8 @@ export const useWorkspace = defineStore('workspace', () => {
     fonts,
     files,
     docs,
+    paneTabs,
+    draggingTab,
     layout,
     active,
     output,
@@ -985,7 +1075,7 @@ export const useWorkspace = defineStore('workspace', () => {
     anyDirty,
     hasDocs,
     docAt,
-    docIndexOf,
+    paneIndex,
     bootstrap,
     refreshFiles,
     openFile,
@@ -994,6 +1084,7 @@ export const useWorkspace = defineStore('workspace', () => {
     closeActiveDoc,
     activateDoc,
     cycleDoc,
+    moveTab,
     save,
     saveAs,
     saveAll,
@@ -1001,6 +1092,7 @@ export const useWorkspace = defineStore('workspace', () => {
     renameFile,
     deleteFile,
     deleteFiles,
+    dropFiles,
     moveFiles,
     reorderFiles,
     duplicateFile,

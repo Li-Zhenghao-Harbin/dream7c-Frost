@@ -1,17 +1,28 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 
 import { useWorkspace } from '../stores/workspace'
 
+const props = defineProps<{ pane: number }>()
+
 const workspace = useWorkspace()
 const scroller = ref<HTMLElement | null>(null)
+/** 落点：插到第几个标签之前，等于长度表示追加到末尾。 */
+const dropAt = ref<number | null>(null)
+
+const list = computed(() =>
+  workspace.paneTabs[props.pane].flatMap((index, position) => {
+    const doc = workspace.docs[index]
+    return doc ? [{ index, position, doc }] : []
+  }),
+)
 
 function isOn(index: number): boolean {
-  return workspace.docIndexOf(workspace.active) === index
+  return workspace.paneIndex[props.pane] === index
 }
 
 function pick(index: number): void {
-  workspace.activateDoc(index)
+  workspace.activateDoc(index, props.pane)
 }
 
 function close(index: number, event: MouseEvent): void {
@@ -28,42 +39,96 @@ function wheel(event: WheelEvent): void {
   el.scrollLeft += event.deltaY + event.deltaX
 }
 
-// 切换文档后把活动标签滚进可视区，标签多到溢出时不会「消失」。
+// ------------------------------------------------------------ 标签拖拽
+
+function onDragStart(event: DragEvent, index: number): void {
+  workspace.draggingTab = index
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('application/x-frost-tab', String(index))
+    event.dataTransfer.setData('text/plain', String(index))
+  }
+}
+
+function onDragOver(event: DragEvent): void {
+  if (workspace.draggingTab < 0) return
+  event.preventDefault()
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+  const tabs = scroller.value?.querySelectorAll<HTMLElement>('.tab') ?? []
+  let at = tabs.length
+  for (let i = 0; i < tabs.length; i += 1) {
+    const box = tabs[i].getBoundingClientRect()
+    if (event.clientX < box.left + box.width / 2) {
+      at = i
+      break
+    }
+  }
+  dropAt.value = at
+}
+
+function onDragLeave(event: DragEvent): void {
+  const next = event.relatedTarget as Node | null
+  if (next && (event.currentTarget as HTMLElement).contains(next)) return
+  dropAt.value = null
+}
+
+function onDrop(event: DragEvent): void {
+  const index = workspace.draggingTab
+  if (index < 0) return
+  event.preventDefault()
+  const at = dropAt.value
+  workspace.draggingTab = -1
+  dropAt.value = null
+  workspace.moveTab(index, props.pane, at)
+}
+
+function onDragEnd(): void {
+  workspace.draggingTab = -1
+  dropAt.value = null
+}
+
+// 切换标签或新增标签后把它滚进可视区，标签多到溢出时不会「消失」。
 watch(
-  () => [workspace.docIndexOf(workspace.active), workspace.docs.length] as const,
+  () => [workspace.paneIndex[props.pane], workspace.paneTabs[props.pane].length] as const,
   async () => {
     await nextTick()
     const el = scroller.value
     if (!el) return
-    const tab = el.querySelector<HTMLElement>('.tab.on')
-    tab?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    el.querySelector<HTMLElement>('.tab.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   },
 )
 </script>
 
 <template>
-  <div class="tabbar">
+  <div class="tabbar" @dragover="onDragOver" @dragleave="onDragLeave" @drop="onDrop">
     <div ref="scroller" class="scroller" @wheel="wheel">
       <button
-        v-for="(doc, index) in workspace.docs"
-        :key="doc.id"
+        v-for="item in list"
+        :key="item.doc.id"
         class="tab"
-        :class="{ on: isOn(index) }"
+        :class="{
+          on: isOn(item.index),
+          'drop-before': workspace.draggingTab >= 0 && dropAt === item.position,
+          'drop-end': workspace.draggingTab >= 0 && dropAt === list.length && item.position === list.length - 1,
+        }"
         type="button"
-        :title="doc.path || doc.name"
-        @click="pick(index)"
-        @mousedown.middle.prevent="close(index, $event)"
-        @auxclick.middle.prevent="close(index, $event)"
+        draggable="true"
+        :title="item.doc.path || item.doc.name"
+        @click="pick(item.index)"
+        @mousedown.middle.prevent="close(item.index, $event)"
+        @auxclick.middle.prevent="close(item.index, $event)"
+        @dragstart="onDragStart($event, item.index)"
+        @dragend="onDragEnd"
       >
-        <span class="name">{{ doc.name }}</span>
-        <span v-if="doc.dirty" class="dot" />
-        <span class="close" role="button" aria-label="关闭" @click="close(index, $event)">
+        <span class="name">{{ item.doc.name }}</span>
+        <span v-if="item.doc.dirty" class="dot" />
+        <span class="close" role="button" aria-label="关闭" @click="close(item.index, $event)">
           <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
             <path d="M18 6L6 18M6 6l12 12" stroke-linecap="round" />
           </svg>
         </span>
       </button>
-      <span v-if="!workspace.docs.length" class="hint">未打开文档</span>
+      <span v-if="!list.length" class="hint">未打开文档</span>
     </div>
   </div>
 </template>
@@ -74,7 +139,7 @@ watch(
   align-items: center;
   gap: 8px;
   height: 36px;
-  padding: 0 10px;
+  padding: 0 8px 0 10px;
   border-bottom: 1px solid var(--fr-border);
   background: var(--fr-surface-alt);
   flex: 0 0 auto;
@@ -123,6 +188,14 @@ watch(
   color: var(--fr-primary-dark);
   font-weight: 600;
   box-shadow: var(--fr-shadow);
+}
+
+.tab.drop-before {
+  box-shadow: inset 2px 0 0 var(--fr-primary);
+}
+
+.tab.drop-end {
+  box-shadow: inset -2px 0 0 var(--fr-primary);
 }
 
 .name {
