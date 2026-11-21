@@ -218,3 +218,39 @@ func TestImportRenamesOnConflict(t *testing.T) {
 		t.Fatalf("重名导入名 = %q", second.Name)
 	}
 }
+
+func TestMoveAcrossFolders(t *testing.T) {
+	root := t.TempDir()
+	target := filepath.Join(root, "数据", "2026")
+	if err := os.MkdirAll(target, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := Create(root, "十月", "1 2 3")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	moved, err := Move(doc.Path, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if moved.Name != "十月" || filepath.Dir(moved.Path) != target || moved.Content != "1 2 3" {
+		t.Fatalf("移动结果 %+v", moved)
+	}
+	if _, err := os.Stat(doc.Path); !os.IsNotExist(err) {
+		t.Fatal("原文件应已消失")
+	}
+
+	// 同名冲突时追加序号，不覆盖已有文件。
+	other, err := Create(root, "十月", "7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dup, err := Move(other.Path, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dup.Name != "十月 (2)" {
+		t.Fatalf("重名移动名 = %q", dup.Name)
+	}
+}

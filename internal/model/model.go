@@ -37,12 +37,14 @@ type Settings struct {
 }
 
 // Bootstrap 是启动时一次性返回的上下文。
+// Order 是文件栏里手工拖出来的顺序：小写目录 → 文件名列表。
 type Bootstrap struct {
-	Version  string      `json:"version"`
-	Settings Settings    `json:"settings"`
-	Fonts    []string    `json:"fonts"`
-	Files    []FileEntry `json:"files"`
-	Warning  string      `json:"warning"`
+	Version  string              `json:"version"`
+	Settings Settings            `json:"settings"`
+	Fonts    []string            `json:"fonts"`
+	Files    []FileEntry         `json:"files"`
+	Order    map[string][]string `json:"order"`
+	Warning  string              `json:"warning"`
 }
 
 // TextStats 是编辑区状态栏用的统计。

@@ -14,12 +14,17 @@ function run(): void {
   <aside class="dock">
     <div class="head">
       <span class="title">Solstice</span>
+      <button class="ask" type="button" title="语法" aria-label="语法" @click="ui.helpOpen = true">?</button>
       <span class="spacer" />
       <button class="fr-icon-btn tiny" type="button" title="收起" @click="ui.solsticeOpen = false">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M9 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
       </button>
+    </div>
+    <div class="tools">
+      <button class="fr-btn primary small" type="button" @click="run">执行</button>
+      <button class="fr-btn ghost small" type="button" @click="workspace.script = ''">清空</button>
     </div>
     <textarea
       v-model="workspace.script"
@@ -30,11 +35,6 @@ function run(): void {
       @keydown.ctrl.enter.prevent="run"
       @keydown.meta.enter.prevent="run"
     />
-    <div class="foot">
-      <button class="fr-btn ghost small" type="button" @click="ui.helpOpen = true">语法</button>
-      <span class="spacer" />
-      <button class="fr-btn primary small" type="button" @click="run">执行</button>
-    </div>
   </aside>
 </template>
 
@@ -64,6 +64,29 @@ function run(): void {
   letter-spacing: .2px;
 }
 
+.ask {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--fr-border);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--fr-muted);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color .13s, color .13s;
+}
+
+.ask:hover {
+  border-color: var(--fr-primary);
+  color: var(--fr-primary);
+}
+
 .spacer {
   flex: 1;
 }
@@ -71,6 +94,22 @@ function run(): void {
 .tiny {
   width: 26px;
   height: 26px;
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--fr-border);
+  background: var(--fr-surface-alt);
+}
+
+.small {
+  height: 25px;
+  padding: 0 11px;
+  font-size: 12px;
 }
 
 .code {
@@ -86,21 +125,5 @@ function run(): void {
   font-family: Consolas, "Courier New", "Microsoft YaHei UI", monospace;
   font-size: 12.5px;
   line-height: 1.8;
-}
-
-.foot {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 42px;
-  padding: 0 10px;
-  border-top: 1px solid var(--fr-border);
-  background: var(--fr-surface-alt);
-}
-
-.small {
-  height: 27px;
-  padding: 0 10px;
-  font-size: 12px;
 }
 </style>

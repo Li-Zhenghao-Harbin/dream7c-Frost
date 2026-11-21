@@ -5,6 +5,7 @@ import { api } from '../api'
 import { askConfirm } from '../composables/confirm'
 import { restoreSelection, selectionOf } from '../composables/editorBridge'
 import { toast } from '../composables/toast'
+import { applyFileOrder, dirKey, dirPathKey } from '../fileTree'
 import type { ComputeResult, DocPayload, FileEntry, GeneratePayload, Settings, TextStats } from '../types'
 import { useUi } from './ui'
 
@@ -90,6 +91,8 @@ export const useWorkspace = defineStore('workspace', () => {
   const settings = ref<Settings>(defaultSettings())
   const fonts = ref<string[]>([])
   const files = ref<FileEntry[]>([])
+  /** 手工拖出来的顺序：小写目录 → 文件名列表，来自 bootstrap 并随时回写。 */
+  const fileOrder = ref<Record<string, string[]>>({})
   const docs = ref<DocState[]>([])
   const paneIndex = ref<[number, number]>([-1, -1])
   const layout = ref<Layout>('single')
@@ -284,7 +287,8 @@ export const useWorkspace = defineStore('workspace', () => {
       version.value = boot.version
       settings.value = boot.settings
       fonts.value = boot.fonts ?? []
-      files.value = boot.files ?? []
+      fileOrder.value = boot.order ?? {}
+      files.value = sortFiles(boot.files ?? [])
       warning.value = boot.warning
       if (boot.warning) log(boot.warning)
       scheduleStats()
@@ -293,9 +297,13 @@ export const useWorkspace = defineStore('workspace', () => {
     }
   }
 
+  function sortFiles(list: FileEntry[]): FileEntry[] {
+    return applyFileOrder(list, fileOrder.value)
+  }
+
   async function refreshFiles(): Promise<void> {
     try {
-      files.value = await api.listFiles()
+      files.value = sortFiles(await api.listFiles())
     } catch (error) {
       fail(error)
     }
@@ -448,24 +456,78 @@ export const useWorkspace = defineStore('workspace', () => {
     }
   }
 
-  async function deleteFile(entry: FileEntry): Promise<void> {
+  /** 多选删除：一次确认，逐个落盘，最后统一收拾标签。 */
+  async function deleteFiles(entries: FileEntry[]): Promise<void> {
+    if (!entries.length) return
     const ok = await askConfirm({
       title: '确认删除？',
-      message: `${entry.name}.txt 将被永久删除。`,
+      message:
+        entries.length === 1
+          ? `${entries[0].name}.txt 将被永久删除。`
+          : `已选的 ${entries.length} 个文件将被永久删除。`,
       confirmText: '删除',
       danger: true,
     })
     if (!ok) return
     try {
-      await api.deleteFile(entry.path)
+      for (const entry of entries) {
+        await api.deleteFile(entry.path)
+      }
+      const paths = new Set(entries.map(entry => entry.path.toLowerCase()))
       const opened = docs.value
-        .map((doc, index) => (doc.path === entry.path ? index : -1))
+        .map((doc, index) => (paths.has(doc.path.toLowerCase()) ? index : -1))
         .filter(index => index >= 0)
         .sort((a, b) => b - a)
       for (const index of opened) dropDoc(index)
-      log(`删除 ${entry.name}.txt`)
+      log(entries.length === 1 ? `删除 ${entries[0].name}.txt` : `删除 ${entries.length} 个文件`)
+      ui().selection = []
+      ui().selected = null
       await refreshFiles()
       scheduleStats()
+    } catch (error) {
+      fail(error)
+    }
+  }
+
+  async function deleteFile(entry: FileEntry): Promise<void> {
+    await deleteFiles([entry])
+  }
+
+  /** 拖到另一个文件夹：逐个移动，重名由后端追加序号；已打开的标签跟着换路径。 */
+  async function moveFiles(entries: FileEntry[], targetDir: string): Promise<void> {
+    const moving = entries.filter(entry => dirKey(entry.path) !== dirPathKey(targetDir))
+    if (!moving.length) return
+    try {
+      const landed: string[] = []
+      for (const entry of moving) {
+        const payload = await api.moveFile(entry.path, targetDir)
+        for (const doc of docs.value) {
+          if (doc.path === entry.path) {
+            doc.path = payload.path
+            doc.name = payload.name
+          }
+        }
+        landed.push(payload.path)
+      }
+      const label = targetDir.split(/[\\/]/).filter(Boolean).pop() ?? targetDir
+      log(`移动 ${moving.length} 个文件到 ${label}`)
+      toast(`已移动 ${moving.length} 个文件`)
+      ui().selection = landed
+      await refreshFiles()
+      ui().selected = files.value.find(file => file.path === landed[0]) ?? null
+      ui().selectedDir = targetDir
+    } catch (error) {
+      fail(error)
+    }
+  }
+
+  /** 拖拽排序：只影响同一目录内的显示顺序，落一份偏好到配置目录。 */
+  async function reorderFiles(dir: string, names: string[]): Promise<void> {
+    fileOrder.value = { ...fileOrder.value, [dirPathKey(dir)]: names }
+    files.value = sortFiles(files.value)
+    try {
+      await api.setFileOrder(dir, names)
+      log('调整文件顺序')
     } catch (error) {
       fail(error)
     }
@@ -938,6 +1000,9 @@ export const useWorkspace = defineStore('workspace', () => {
     importFile,
     renameFile,
     deleteFile,
+    deleteFiles,
+    moveFiles,
+    reorderFiles,
     duplicateFile,
     reveal,
     copyPath,

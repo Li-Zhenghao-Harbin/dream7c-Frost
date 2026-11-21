@@ -18,6 +18,7 @@ import (
 	"frost/internal/dataset"
 	"frost/internal/model"
 	"frost/internal/num"
+	"frost/internal/order"
 	"frost/internal/paths"
 	"frost/internal/settings"
 	"frost/internal/solstice"
@@ -29,6 +30,7 @@ type App struct {
 	ctx context.Context
 
 	cfg      *settings.Manager
+	ord      *order.Store
 	bootWarn string
 
 	saveMu  sync.Mutex
@@ -46,6 +48,11 @@ func (a *App) startup(ctx context.Context) {
 	if cfg != nil && cfg.Warning() != "" {
 		a.bootWarn = joinWarnings(a.bootWarn, cfg.Warning())
 	}
+	ord, err := order.Load()
+	if err != nil {
+		a.bootWarn = joinWarnings(a.bootWarn, "文件顺序不可用："+err.Error())
+	}
+	a.ord = ord
 }
 
 func (a *App) domReady(ctx context.Context) {
@@ -70,8 +77,25 @@ func (a *App) GetBootstrap() model.Bootstrap {
 		Settings: cfg,
 		Fonts:    fontChoices(),
 		Files:    files,
+		Order:    a.fileOrder(),
 		Warning:  warning,
 	}
+}
+
+// fileOrder 返回文件栏的手工顺序快照。
+func (a *App) fileOrder() map[string][]string {
+	if a.ord == nil {
+		return map[string][]string{}
+	}
+	return a.ord.Snapshot()
+}
+
+// SetFileOrder 保存某个目录的手工顺序；前端已按新顺序排好，这里只负责落盘。
+func (a *App) SetFileOrder(dir string, names []string) error {
+	if a.ord == nil {
+		return nil
+	}
+	return a.ord.Set(dir, names)
 }
 
 func (a *App) settings() model.Settings {
@@ -131,6 +155,15 @@ func (a *App) RenameFile(path, name string) (model.Document, error) {
 // DeleteFile 删除；前端负责二次确认。
 func (a *App) DeleteFile(path string) error {
 	return workspace.Delete(path)
+}
+
+// MoveFile 把文件拖进另一个文件夹；目标目录被收敛回工作目录内。
+func (a *App) MoveFile(path, dir string) (model.Document, error) {
+	if !workspace.IsTextFile(path) {
+		return model.Document{}, errors.New("只能移动 .txt 文件")
+	}
+	target := workspace.ResolveFolder(a.settings().FolderPath, dir)
+	return workspace.Move(path, target)
 }
 
 // DuplicateFile 复制副本。

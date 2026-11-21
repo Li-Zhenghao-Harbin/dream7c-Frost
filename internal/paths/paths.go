@@ -11,6 +11,7 @@ const (
 	appDirName    = "dream7c Frost"
 	workspaceName = "柒幻 霜降"
 	settingsName  = "settings.json"
+	orderName     = "order.json"
 )
 
 // ConfigDir 返回 %APPDATA%\dream7c Frost，不存在则创建。
@@ -33,6 +34,15 @@ func SettingsFile() (string, error) {
 		return "", err
 	}
 	return filepath.Join(dir, settingsName), nil
+}
+
+// OrderFile 返回文件栏手工顺序的存放路径。
+func OrderFile() (string, error) {
+	dir, err := ConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, orderName), nil
 }
 
 // DefaultWorkspace 返回「文档\柒幻 霜降」。

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
-import { buildFileTree, flattenTree, searchRows, type TreeRow } from '../fileTree'
+import { buildFileTree, dirKey, dirPathKey, flattenTree, searchRows, type TreeRow } from '../fileTree'
 import { useUi } from '../stores/ui'
 import { useWorkspace } from '../stores/workspace'
 import type { FileEntry } from '../types'
@@ -14,6 +14,9 @@ const menu = ref<{ entry: FileEntry; x: number; y: number } | null>(null)
 const listEl = ref<HTMLElement | null>(null)
 const collapsed = ref<Set<string>>(new Set())
 const focused = ref('')
+/** 正在拖的文件路径，drop 前一直保留，方便统计整批。 */
+const dragging = ref<string[]>([])
+const drop = ref<{ path: string; pos: 'before' | 'after' | 'inside' } | null>(null)
 
 const tree = computed(() => buildFileTree(workspace.files, workspace.settings.folderPath))
 const rows = computed<TreeRow[]>(() =>
@@ -33,6 +36,10 @@ function isOpen(row: TreeRow): boolean {
   return !collapsed.value.has(row.node.path)
 }
 
+function isSelected(path: string): boolean {
+  return ui.selection.includes(path)
+}
+
 function toggle(path: string): void {
   const next = new Set(collapsed.value)
   if (next.has(path)) next.delete(path)
@@ -40,29 +47,78 @@ function toggle(path: string): void {
   collapsed.value = next
 }
 
-function pick(entry: FileEntry): void {
+function selectedEntries(): FileEntry[] {
+  return workspace.files.filter(file => isSelected(file.path))
+}
+
+function draggedEntries(): FileEntry[] {
+  return workspace.files.filter(file => dragging.value.includes(file.path))
+}
+
+function fileRows(): TreeRow[] {
+  return rows.value.filter(row => !row.node.dir)
+}
+
+/** 右键、Delete、拖拽都按整批算；普通单击只留一个。 */
+function selectOnly(entry: FileEntry): void {
+  ui.selection = [entry.path]
   ui.selected = entry
+}
+
+function toggleSelection(entry: FileEntry): void {
+  ui.selection = isSelected(entry.path)
+    ? ui.selection.filter(path => path !== entry.path)
+    : [...ui.selection, entry.path]
+  ui.selected = workspace.files.find(file => file.path === ui.selection[0]) ?? null
+}
+
+function selectRange(entry: FileEntry, anchor: string): void {
+  const files = fileRows()
+  const anchorIndex = files.findIndex(row => row.node.path === anchor)
+  const index = files.findIndex(row => row.node.path === entry.path)
+  if (anchorIndex < 0 || index < 0) {
+    selectOnly(entry)
+    return
+  }
+  const [start, end] = anchorIndex <= index ? [anchorIndex, index] : [index, anchorIndex]
+  const picked = files.slice(start, end + 1).flatMap(row => (row.node.entry ? [row.node.entry] : []))
+  ui.selection = picked.map(file => file.path)
+  ui.selected = entry
+}
+
+function onRowClick(event: MouseEvent, row: TreeRow): void {
+  if (row.node.dir) {
+    focused.value = row.node.path
+    ui.selectedDir = row.node.path
+    // 点文件夹等于把焦点从文件上挪走，免得随后按 Delete 误删原来选中的文件。
+    ui.selection = []
+    ui.selected = null
+    if (!event.ctrlKey && !event.metaKey && !event.shiftKey) toggle(row.node.path)
+    return
+  }
+  const entry = row.node.entry
+  if (!entry) return
+  const anchor = focused.value
+  focused.value = row.node.path
   ui.selectedDir = dirOf(entry.path)
+  if (event.shiftKey) {
+    selectRange(entry, anchor)
+    return
+  }
+  if (event.ctrlKey || event.metaKey) {
+    toggleSelection(entry)
+    return
+  }
+  selectOnly(entry)
   void workspace.openFile(entry.path)
 }
 
-function focusRow(row: TreeRow): void {
-  focused.value = row.node.path
-  ui.selectedDir = row.node.dir ? row.node.path : dirOf(row.node.path)
-  if (row.node.entry) ui.selected = row.node.entry
-}
-
-function activate(row: TreeRow): void {
-  focusRow(row)
-  if (row.node.dir) {
-    toggle(row.node.path)
-    return
-  }
-  if (row.node.entry) pick(row.node.entry)
-}
-
 function openMenu(event: MouseEvent, entry: FileEntry): void {
-  ui.selected = entry
+  if (!isSelected(entry.path)) {
+    selectOnly(entry)
+  } else {
+    ui.selected = entry
+  }
   ui.selectedDir = dirOf(entry.path)
   focused.value = entry.path
   const x = Math.min(event.clientX, window.innerWidth - 190)
@@ -95,7 +151,7 @@ function act(action: 'open' | 'save' | 'saveAs' | 'rename' | 'delete' | 'duplica
   if (!entry) return
   switch (action) {
     case 'open':
-      ui.selected = entry
+      selectOnly(entry)
       void workspace.openFile(entry.path)
       break
     case 'save':
@@ -108,7 +164,7 @@ function act(action: 'open' | 'save' | 'saveAs' | 'rename' | 'delete' | 'duplica
       ui.renameTarget = entry
       break
     case 'delete':
-      void workspace.deleteFile(entry)
+      deleteSelected()
       break
     case 'duplicate':
       void workspace.duplicateFile(entry)
@@ -122,12 +178,25 @@ function act(action: 'open' | 'save' | 'saveAs' | 'rename' | 'delete' | 'duplica
   }
 }
 
+function deleteSelected(): void {
+  const entries = selectedEntries()
+  if (entries.length) void workspace.deleteFiles(entries)
+}
+
 function move(delta: number): void {
   if (!rows.value.length) return
   const index = rows.value.findIndex(row => row.node.path === focused.value)
   const next = index < 0 ? 0 : (index + delta + rows.value.length) % rows.value.length
   const row = rows.value[next]
-  focusRow(row)
+  focused.value = row.node.path
+  ui.selectedDir = row.node.dir ? row.node.path : dirOf(row.node.path)
+  if (row.node.entry) {
+    ui.selected = row.node.entry
+    ui.selection = [row.node.entry.path]
+  } else {
+    ui.selection = []
+    ui.selected = null
+  }
   listEl.value?.querySelector<HTMLElement>(`[data-path="${CSS.escape(row.node.path)}"]`)?.scrollIntoView({ block: 'nearest' })
 }
 
@@ -140,7 +209,33 @@ function activateFocused(): void {
   if (row) activate(row)
 }
 
+function activate(row: TreeRow): void {
+  focused.value = row.node.path
+  ui.selectedDir = row.node.dir ? row.node.path : dirOf(row.node.path)
+  if (row.node.dir) {
+    ui.selection = []
+    ui.selected = null
+    toggle(row.node.path)
+    return
+  }
+  if (row.node.entry) {
+    selectOnly(row.node.entry)
+    void workspace.openFile(row.node.path)
+  }
+}
+
+function selectAllFiles(): void {
+  const entries = fileRows().flatMap(row => (row.node.entry ? [row.node.entry] : []))
+  ui.selection = entries.map(entry => entry.path)
+  ui.selected = entries[entries.length - 1] ?? null
+}
+
 function onKey(event: KeyboardEvent): void {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
+    event.preventDefault()
+    selectAllFiles()
+    return
+  }
   if (event.key === 'ArrowDown') {
     event.preventDefault()
     move(1)
@@ -163,17 +258,110 @@ function onKey(event: KeyboardEvent): void {
     event.preventDefault()
     activateFocused()
   } else if (event.key === 'Delete') {
-    if (ui.selected) void workspace.deleteFile(ui.selected)
+    deleteSelected()
   }
+}
+
+// ------------------------------------------------------------ 拖拽
+
+function onDragStart(event: DragEvent, row: TreeRow): void {
+  const entry = row.node.entry
+  if (!entry) {
+    event.preventDefault()
+    return
+  }
+  if (!isSelected(entry.path)) selectOnly(entry)
+  dragging.value = ui.selection.slice()
+  ui.selectedDir = dirOf(entry.path)
+  focused.value = entry.path
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('text/plain', dragging.value.join('\n'))
+  }
+}
+
+function onDragOver(event: DragEvent, row: TreeRow): void {
+  if (!dragging.value.length) return
+  if (row.node.dir) {
+    const target = row.node.path
+    const movable = draggedEntries().some(entry => dirKey(entry.path) !== dirPathKey(target))
+    if (!movable) {
+      drop.value = null
+      return
+    }
+    event.preventDefault()
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+    drop.value = { path: target, pos: 'inside' }
+    return
+  }
+  const entry = row.node.entry
+  if (!entry || !draggedEntries().every(file => dirKey(file.path) === dirKey(entry.path))) {
+    drop.value = null
+    return
+  }
+  event.preventDefault()
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+  const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
+  const pos = event.clientY < box.top + box.height / 2 ? 'before' : 'after'
+  drop.value = { path: entry.path, pos }
+}
+
+function onDragLeave(event: DragEvent, row: TreeRow): void {
+  const next = event.relatedTarget as Node | null
+  if (next && (event.currentTarget as HTMLElement).contains(next)) return
+  if (drop.value?.path === row.node.path) drop.value = null
+}
+
+function onDragEnd(): void {
+  dragging.value = []
+  drop.value = null
+}
+
+async function onDrop(event: DragEvent, row: TreeRow): Promise<void> {
+  event.preventDefault()
+  const target = drop.value
+  const moving = draggedEntries()
+  dragging.value = []
+  drop.value = null
+  if (!target || !moving.length) return
+
+  if (target.pos === 'inside') {
+    await workspace.moveFiles(moving, row.node.path)
+    return
+  }
+
+  const entry = row.node.entry
+  if (!entry) return
+  const dir = dirOf(entry.path)
+  const key = dirPathKey(dir)
+  const siblings = workspace.files.filter(file => dirKey(file.path) === key)
+  const movingPaths = new Set(moving.filter(file => dirKey(file.path) === key).map(file => file.path))
+  if (!movingPaths.size) return
+
+  const rest = siblings.filter(file => !movingPaths.has(file.path)).map(file => file.name)
+  let index = rest.indexOf(entry.name)
+  if (index < 0) index = rest.length
+  if (target.pos === 'after') index += 1
+  rest.splice(index, 0, ...moving.filter(file => movingPaths.has(file.path)).map(file => file.name))
+  await workspace.reorderFiles(dir, rest)
+}
+
+function dropClass(row: TreeRow): string {
+  const target = drop.value
+  return target && target.path === row.node.path ? `drop-${target.pos}` : ''
 }
 
 watch(
   () => workspace.files,
   files => {
-    if (ui.selected && !files.some(file => file.path === ui.selected?.path)) {
+    const alive = new Set(files.map(file => file.path))
+    if (ui.selection.some(path => !alive.has(path))) {
+      ui.selection = ui.selection.filter(path => alive.has(path))
+    }
+    if (ui.selected && !alive.has(ui.selected.path)) {
       ui.selected = null
     }
-    if (focused.value && !files.some(file => file.path === focused.value)) {
+    if (focused.value && !alive.has(focused.value)) {
       focused.value = ''
     }
   },
@@ -213,16 +401,26 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
         v-for="row in rows"
         :key="row.node.path"
         class="row"
-        :class="{
-          dir: row.node.dir,
-          on: currentPath === row.node.path,
-          picked: focused === row.node.path,
-        }"
+        :class="[
+          {
+            dir: row.node.dir,
+            on: currentPath === row.node.path,
+            picked: focused === row.node.path,
+            sel: isSelected(row.node.path),
+          },
+          dropClass(row),
+        ]"
         type="button"
         :data-path="row.node.path"
+        :draggable="!row.node.dir"
         :style="{ paddingLeft: `${8 + row.depth * 14}px` }"
-        @click="activate(row)"
+        @click="onRowClick($event, row)"
         @contextmenu.prevent="row.node.entry && openMenu($event, row.node.entry)"
+        @dragstart="onDragStart($event, row)"
+        @dragend="onDragEnd"
+        @dragover="onDragOver($event, row)"
+        @dragleave="onDragLeave($event, row)"
+        @drop="onDrop($event, row)"
       >
         <span class="chev" :class="{ open: row.node.dir && isOpen(row) }">
           <svg
@@ -349,6 +547,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
   font-size: 13px;
   text-align: left;
   cursor: pointer;
+  user-select: none;
 }
 
 .row:hover {
@@ -359,11 +558,29 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
   border-color: var(--fr-border);
 }
 
+.row.sel {
+  background: var(--fr-primary-soft);
+  color: var(--fr-primary-dark);
+}
+
 .row.on {
   border-color: #cfe0f7;
   background: var(--fr-primary-soft);
   color: var(--fr-primary-dark);
   font-weight: 600;
+}
+
+.row.drop-before {
+  box-shadow: inset 0 2px 0 var(--fr-primary);
+}
+
+.row.drop-after {
+  box-shadow: inset 0 -2px 0 var(--fr-primary);
+}
+
+.row.drop-inside {
+  border-color: var(--fr-primary);
+  background: var(--fr-primary-soft);
 }
 
 .row.dir {

@@ -57,7 +57,7 @@ const groups = [
 mean from f1 to output
 sort from f1 reverse to f1
 split from f1 by 3 to f2</pre>
-      <p class="muted">把示例粘进代码面板即可运行。</p>
+      <p class="muted">把示例粘进 Solstice 面板即可运行。</p>
     </section>
 
     <template #footer>

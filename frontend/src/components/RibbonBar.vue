@@ -102,7 +102,7 @@ const formulaGroups: { label: string; items: { label: string; op: string }[] }[]
       </RibbonGroup>
     </template>
 
-    <template v-else-if="ui.ribbon === 'data'">
+    <template v-else>
       <RibbonGroup label="生成">
         <RibbonButton label="随机数" @click="ui.generateKind = 'number'" />
         <RibbonButton label="随机字符" @click="ui.generateKind = 'letter'" />
@@ -121,15 +121,6 @@ const formulaGroups: { label: string; items: { label: string; op: string }[] }[]
         <RibbonButton label="逆序" @click="workspace.transform('reverse')" />
         <RibbonButton label="乱序" @click="workspace.transform('shuffle')" />
         <RibbonButton label="去重" @click="workspace.transform('distinct')" />
-      </RibbonGroup>
-    </template>
-
-    <template v-else>
-      <RibbonGroup label="脚本">
-        <RibbonButton label="执行" primary @click="workspace.runScript()" />
-        <RibbonButton label="清空" @click="workspace.script = ''" />
-        <RibbonButton label="语法" @click="ui.helpOpen = true" />
-        <RibbonButton label="面板" :active="ui.solsticeOpen" @click="ui.solsticeOpen = !ui.solsticeOpen" />
       </RibbonGroup>
     </template>
   </div>

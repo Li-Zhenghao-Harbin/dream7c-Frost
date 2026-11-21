@@ -29,6 +29,8 @@ export function GetBootstrap():Promise<model.Bootstrap>;
 
 export function ListFiles():Promise<Array<model.FileEntry>>;
 
+export function MoveFile(arg1:string,arg2:string):Promise<model.Document>;
+
 export function OpenExternal(arg1:string):Promise<void>;
 
 export function PickImportFile():Promise<model.Document>;
@@ -54,6 +56,8 @@ export function SaveSettings(arg1:model.Settings):Promise<model.Settings>;
 export function SetClipboardText(arg1:string):Promise<void>;
 
 export function SetDirty(arg1:boolean):Promise<void>;
+
+export function SetFileOrder(arg1:string,arg2:Array<string>):Promise<void>;
 
 export function TransformData(arg1:main.TransformRequest):Promise<model.ComputeResult>;
 

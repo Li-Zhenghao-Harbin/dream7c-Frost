@@ -43,10 +43,12 @@ const layout: { name: string; dirs: string[] }[] = [
 
 const state: {
   files: FileEntry[]
+  order: Record<string, string[]>
   settings: Settings
   seq: number
 } = {
   files: [],
+  order: {},
   seq: 0,
   settings: {
     folderPath: folder,
@@ -125,7 +127,36 @@ function dirOf(path: string): string {
 
 export const mock = {
   getBootstrap(): Bootstrap {
-    return { version: '4.0.0', settings: state.settings, fonts: ['微软雅黑', '宋体', '等线', 'Consolas'], files: state.files, warning: '' }
+    return {
+      version: '4.0.0',
+      settings: state.settings,
+      fonts: ['微软雅黑', '宋体', '等线', 'Consolas'],
+      files: state.files,
+      order: state.order,
+      warning: '',
+    }
+  },
+  setFileOrder(dir: string, names: string[]): void {
+    state.order[dir.toLowerCase()] = names
+  },
+  moveFile(path: string, dir: string): DocPayload {
+    const entry = state.files.find(f => f.path === path)
+    if (!entry) return docOf(path)
+    const base = entry.name
+    let name = base
+    let target = `${dir}\\${name}.txt`
+    for (let i = 2; state.files.some(f => f.path.toLowerCase() === target.toLowerCase()); i += 1) {
+      name = `${base} (${i})`
+      target = `${dir}\\${name}.txt`
+    }
+    const content = samples[base] ?? ''
+    if (name !== base) {
+      samples[name] = content
+      delete samples[base]
+    }
+    entry.name = name
+    entry.path = target
+    return docOf(target)
   },
   listFiles(): FileEntry[] {
     return [...state.files]

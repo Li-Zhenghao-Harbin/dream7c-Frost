@@ -35,6 +35,8 @@ export interface Bootstrap {
   settings: Settings
   fonts: string[]
   files: FileEntry[]
+  /** 手工拖出来的文件顺序：小写目录 → 文件名列表。 */
+  order: Record<string, string[]>
   warning: string
 }
 

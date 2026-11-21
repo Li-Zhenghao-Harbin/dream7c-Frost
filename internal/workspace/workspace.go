@@ -231,6 +231,38 @@ func Rename(oldPath, rawName string) (model.Document, error) {
 	return Read(target)
 }
 
+// Move 把文件移到另一个文件夹；重名时追加序号，不覆盖已有文件。
+func Move(path, targetDir string) (model.Document, error) {
+	if !IsTextFile(path) {
+		return model.Document{}, fmt.Errorf("只能移动 .txt 文件")
+	}
+	target := filepath.Clean(targetDir)
+	if info, err := os.Stat(target); err != nil || !info.IsDir() {
+		return model.Document{}, fmt.Errorf("目标文件夹不存在: %s", target)
+	}
+	if info, err := os.Stat(path); err != nil || info.IsDir() {
+		return model.Document{}, fmt.Errorf("源文件不存在: %s", filepath.Base(path))
+	}
+	if strings.EqualFold(filepath.Dir(path), target) {
+		return Read(path)
+	}
+
+	base := TrimName(path)
+	candidate := base
+	for i := 2; i <= 1000; i++ {
+		if _, statErr := os.Stat(PathFor(target, candidate)); os.IsNotExist(statErr) {
+			break
+		}
+		candidate = fmt.Sprintf("%s (%d)", base, i)
+	}
+
+	dst := PathFor(target, candidate)
+	if err := os.Rename(path, dst); err != nil {
+		return model.Document{}, fmt.Errorf("移动失败: %w", err)
+	}
+	return Read(dst)
+}
+
 // Delete 删除文件；不存在视为已删除。
 func Delete(path string) error {
 	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {

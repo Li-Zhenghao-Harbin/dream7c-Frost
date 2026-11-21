@@ -21,6 +21,53 @@ function trimRoot(root: string): string {
   return root.replace(/[\\/]+$/, '')
 }
 
+/** 目录路径本身的小写键（去掉末尾分隔符）。 */
+export function dirPathKey(dir: string): string {
+  return dir.replace(/[\\/]+$/, '').toLowerCase()
+}
+
+/** 文件所在目录的小写键；顺序表与它对齐。 */
+export function dirKey(filePath: string): string {
+  const cut = Math.max(filePath.lastIndexOf('\\'), filePath.lastIndexOf('/'))
+  return dirPathKey(cut > 0 ? filePath.slice(0, cut) : '')
+}
+
+/**
+ * 按手工顺序重排：同一目录内的已知文件按记录顺序，
+ * 不在记录里的（新文件、改名后的旧名）按名称补在后面。
+ */
+export function applyFileOrder(files: FileEntry[], order: Record<string, string[]>): FileEntry[] {
+  if (!order || !Object.keys(order).length) return files
+  const buckets = new Map<string, { list: FileEntry[]; rank: Map<string, number> }>()
+  for (const file of files) {
+    const key = dirKey(file.path)
+    let bucket = buckets.get(key)
+    if (!bucket) {
+      const rank = new Map<string, number>()
+      const stored = order[key] ?? []
+      stored.forEach((name, index) => rank.set(name.toLowerCase(), index))
+      bucket = { list: [], rank }
+      buckets.set(key, bucket)
+    }
+    bucket.list.push(file)
+  }
+  const out: FileEntry[] = []
+  for (const bucket of buckets.values()) {
+    bucket.list.sort((a, b) => {
+      const ra = bucket.rank.get(a.name.toLowerCase())
+      const rb = bucket.rank.get(b.name.toLowerCase())
+      if (ra !== undefined || rb !== undefined) {
+        const va = ra ?? Number.MAX_SAFE_INTEGER
+        const vb = rb ?? Number.MAX_SAFE_INTEGER
+        if (va !== vb) return va - vb
+      }
+      return a.name.localeCompare(b.name, 'zh-CN', { numeric: true, sensitivity: 'base' })
+    })
+    out.push(...bucket.list)
+  }
+  return out
+}
+
 /** 取文件相对工作目录的路径片段；不在目录下（例如拖进来的外部文件）返回 null。 */
 function relativeSegments(filePath: string, root: string): string[] | null {
   const base = trimRoot(root)
@@ -70,14 +117,14 @@ export function buildFileTree(files: FileEntry[], root: string): TreeNode[] {
   return top
 }
 
+/** 文件夹按名称排在前面；文件保持传入顺序（由 applyFileOrder 决定）。 */
 function sortLevel(nodes: TreeNode[]): void {
-  nodes.sort((a, b) => {
-    if (a.dir !== b.dir) return a.dir ? -1 : 1
-    return a.name.localeCompare(b.name, 'zh-CN', { numeric: true, sensitivity: 'base' })
-  })
-  for (const node of nodes) {
-    if (node.dir) sortLevel(node.children)
-  }
+  const dirs = nodes
+    .filter(node => node.dir)
+    .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN', { numeric: true, sensitivity: 'base' }))
+  const files = nodes.filter(node => !node.dir)
+  nodes.splice(0, nodes.length, ...dirs, ...files)
+  for (const dir of dirs) sortLevel(dir.children)
 }
 
 /** 按折叠状态铺平成可渲染、可上下键移动的行。 */

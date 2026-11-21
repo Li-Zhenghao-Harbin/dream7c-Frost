@@ -198,6 +198,7 @@ export namespace model {
 	    settings: Settings;
 	    fonts: string[];
 	    files: FileEntry[];
+	    order: Record<string, Array<string>>;
 	    warning: string;
 	
 	    static createFrom(source: any = {}) {
@@ -210,6 +211,7 @@ export namespace model {
 	        this.settings = this.convertValues(source["settings"], Settings);
 	        this.fonts = source["fonts"];
 	        this.files = this.convertValues(source["files"], FileEntry);
+	        this.order = source["order"];
 	        this.warning = source["warning"];
 	    }
 	

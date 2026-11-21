@@ -8,12 +8,10 @@ const tabs: { key: RibbonTab; label: string }[] = [
   { key: 'edit', label: '编辑' },
   { key: 'formula', label: '公式' },
   { key: 'data', label: '数据' },
-  { key: 'code', label: '代码' },
 ]
 
 function selectTab(key: RibbonTab): void {
   ui.ribbon = key
-  if (key === 'code') ui.solsticeOpen = true
 }
 
 function toggleFind(): void {
@@ -46,7 +44,7 @@ function toggleFind(): void {
           class="fr-icon-btn view-btn"
           :class="{ on: ui.sidebar }"
           type="button"
-          title="文本栏"
+          title="文件夹面板"
           :aria-pressed="ui.sidebar"
           @click="ui.sidebar = !ui.sidebar"
         >

@@ -54,6 +54,10 @@ export function ListFiles() {
   return window['go']['main']['App']['ListFiles']();
 }
 
+export function MoveFile(arg1, arg2) {
+  return window['go']['main']['App']['MoveFile'](arg1, arg2);
+}
+
 export function OpenExternal(arg1) {
   return window['go']['main']['App']['OpenExternal'](arg1);
 }
@@ -104,6 +108,10 @@ export function SetClipboardText(arg1) {
 
 export function SetDirty(arg1) {
   return window['go']['main']['App']['SetDirty'](arg1);
+}
+
+export function SetFileOrder(arg1, arg2) {
+  return window['go']['main']['App']['SetFileOrder'](arg1, arg2);
 }
 
 export function TransformData(arg1) {
