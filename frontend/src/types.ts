@@ -23,8 +23,6 @@ export interface Settings {
   textColor: string
   backgroundColor: string
   wordWrap: boolean
-  keepNewDocContent: boolean
-  keepPairDocContent: boolean
   decimalPlaces: number
   generateSeparator: string
   matrixWithBrackets: boolean

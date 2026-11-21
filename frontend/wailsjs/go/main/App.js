@@ -22,8 +22,8 @@ export function ComputeFormula(arg1) {
   return window['go']['main']['App']['ComputeFormula'](arg1);
 }
 
-export function CreateTextFile(arg1, arg2) {
-  return window['go']['main']['App']['CreateTextFile'](arg1, arg2);
+export function CreateTextFile(arg1) {
+  return window['go']['main']['App']['CreateTextFile'](arg1);
 }
 
 export function DeleteFile(arg1) {

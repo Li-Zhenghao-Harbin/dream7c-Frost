@@ -57,8 +57,6 @@ const state: {
     textColor: '#0f172a',
     backgroundColor: '#ffffff',
     wordWrap: false,
-    keepNewDocContent: false,
-    keepPairDocContent: true,
     decimalPlaces: 15,
     generateSeparator: ' ',
     matrixWithBrackets: false,
@@ -174,8 +172,8 @@ export const mock = {
     samples[name] = content
     return { ...docOf(path), content, encoding }
   },
-  createTextFile(dir: string, content: string): DocPayload {
-    return addFile(dir || folder, '新建文件', content)
+  createTextFile(dir: string): DocPayload {
+    return addFile(dir || folder, '新建文件', '')
   },
   pickImportFile(): DocPayload | null {
     return null

@@ -143,7 +143,6 @@ dd {
 
 dd.path {
   color: var(--fr-muted);
-  font-family: Consolas, "Courier New", monospace;
-  font-size: 11.5px;
+  font-size: 12px;
 }
 </style>

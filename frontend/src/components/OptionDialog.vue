@@ -97,9 +97,6 @@ async function submit(): Promise<void> {
           </div>
         </div>
       </div>
-      <div class="preview" :style="{ fontFamily: draft.fontFamily, fontSize: `${draft.fontSize}px`, color: draft.textColor, background: draft.backgroundColor }">
-        1 2 3 4 5 · Aa 文字预览
-      </div>
     </section>
 
     <section class="block">
@@ -108,16 +105,6 @@ async function submit(): Promise<void> {
         <input v-model="draft.wordWrap" type="checkbox" />
         <span class="track" />
         自动换行
-      </label>
-      <label class="fr-switch line">
-        <input v-model="draft.keepNewDocContent" type="checkbox" />
-        <span class="track" />
-        新建文件时继承内容
-      </label>
-      <label class="fr-switch line">
-        <input v-model="draft.keepPairDocContent" type="checkbox" />
-        <span class="track" />
-        临时文件创建文档组时继承内容
       </label>
     </section>
 
@@ -199,14 +186,6 @@ async function submit(): Promise<void> {
   border-radius: var(--fr-radius-sm);
   background: var(--fr-surface);
   cursor: pointer;
-}
-
-.preview {
-  margin-top: 2px;
-  padding: 12px 14px;
-  border: 1px solid var(--fr-border);
-  border-radius: var(--fr-radius-sm);
-  line-height: 1.7;
 }
 
 .line {

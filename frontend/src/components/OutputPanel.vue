@@ -138,8 +138,7 @@ pre {
 .log-line {
   margin: 0;
   color: var(--fr-muted);
-  font-family: Consolas, "Courier New", monospace;
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.8;
   white-space: pre-wrap;
   word-break: break-all;

@@ -53,8 +53,6 @@ export function defaultSettings(): Settings {
     textColor: '#0f172a',
     backgroundColor: '#ffffff',
     wordWrap: false,
-    keepNewDocContent: false,
-    keepPairDocContent: true,
     decimalPlaces: 15,
     generateSeparator: ' ',
     matrixWithBrackets: false,
@@ -95,7 +93,7 @@ export const useWorkspace = defineStore('workspace', () => {
   const fileOrder = ref<Record<string, string[]>>({})
   const docs = ref<DocState[]>([])
   const paneIndex = ref<[number, number]>([-1, -1])
-  /** 每个窗格自己的标签列表，存的是文档池下标；两个列表互不重叠。 */
+  /** 每个窗格自己的标签列表，存的是文档池下标；同一份文档可以同时挂在两组。 */
   const paneTabs = ref<[number[], number[]]>([[], []])
   const layout = ref<Layout>('single')
   const active = ref(0)
@@ -218,18 +216,15 @@ export const useWorkspace = defineStore('workspace', () => {
     caret.value = { line: 1, col: 1 }
   }
 
-  /** 把第 index 个文档显示在指定窗格；已在另一组时切到那一组，不复制标签。 */
+  /**
+   * 把第 index 个文档显示在指定窗格。
+   * 同一份文档可以同时挂在两个组，两组看到的是同一个 DocState，编辑任何一边都同步。
+   */
   function activateDoc(index: number, pane?: number): void {
     if (index < 0 || index >= docs.value.length) return
-    const target = pane ?? active.value
-    if (!paneTabs.value[target].includes(index)) {
-      const home = paneTabs.value[0].includes(index) ? 0 : paneTabs.value[1].includes(index) ? 1 : -1
-      if (home >= 0) {
-        activateDoc(index, home)
-        return
-      }
-      paneTabs.value[target].push(index)
-    }
+    const target = pane === 1 ? 1 : pane === 0 ? 0 : active.value
+    const tabs = paneTabs.value[target]
+    if (!tabs.includes(index)) tabs.push(index)
     if (target === 1 && layout.value === 'single') layout.value = 'vertical'
     paneIndex.value[target] = index
     active.value = target
@@ -248,29 +243,38 @@ export const useWorkspace = defineStore('workspace', () => {
     activateDoc(tabs[(at + delta + tabs.length) % tabs.length], active.value)
   }
 
-  /** 把一个标签搬到另一组（或同组内换位）。 */
+  /**
+   * 把一条标签搬到另一组（或同组内换位）。
+   * 目标组已经开着同一份文档时，只把这一处的标签收掉并切过去，不产生重复标签。
+   */
   function moveTab(index: number, pane: number, before: number | null = null): void {
     const fromIsFirst = paneTabs.value[0].includes(index)
     if (!fromIsFirst && !paneTabs.value[1].includes(index)) return
     const from: 0 | 1 = fromIsFirst ? 0 : 1
     const to: 0 | 1 = pane === 1 ? 1 : 0
-    if (from === to && before !== null && paneTabs.value[from].indexOf(index) === before) return
-
     const source = paneTabs.value[from]
     const fromAt = source.indexOf(index)
-    source.splice(fromAt, 1)
-    const target = paneTabs.value[to]
-    let at = before === null ? target.length : before
-    if (from === to && fromAt < at) at -= 1
-    at = Math.max(0, Math.min(at, target.length))
-    target.splice(at, 0, index)
 
-    if (from !== to) {
+    if (from === to) {
+      let at = before === null ? source.length : before
+      if (fromAt < at) at -= 1
+      at = Math.max(0, Math.min(at, source.length - 1))
+      if (at === fromAt) return
+      source.splice(fromAt, 1)
+      source.splice(at, 0, index)
+    } else {
+      source.splice(fromAt, 1)
+      const target = paneTabs.value[to]
+      if (!target.includes(index)) {
+        const at = Math.max(0, Math.min(before === null ? target.length : before, target.length))
+        target.splice(at, 0, index)
+      }
       if (paneIndex.value[from] === index) {
         paneIndex.value[from] = source.length ? source[Math.min(fromAt, source.length - 1)] : -1
       }
       if (to === 1 && layout.value === 'single') layout.value = 'vertical'
     }
+
     paneIndex.value[to] = index
     active.value = to
     caret.value = { line: 1, col: 1 }
@@ -280,7 +284,28 @@ export const useWorkspace = defineStore('workspace', () => {
     })
   }
 
-  function dropDoc(index: number): void {
+  /** 一组空了就收成单栏；另一组的标签（去重后）整体接过来，标签不丢。 */
+  function collapseEmptyGroup(): void {
+    if (layout.value === 'single') {
+      active.value = 0
+      return
+    }
+    if (paneTabs.value[0].length && paneTabs.value[1].length) return
+    const keep: 0 | 1 = paneTabs.value[0].length ? 0 : 1
+    const merged: number[] = []
+    for (const item of [...paneTabs.value[0], ...paneTabs.value[keep]]) {
+      if (!merged.includes(item)) merged.push(item)
+    }
+    paneTabs.value[0] = merged
+    paneIndex.value[0] = paneIndex.value[keep] >= 0 ? paneIndex.value[keep] : merged[0] ?? -1
+    paneTabs.value[1] = []
+    paneIndex.value[1] = -1
+    layout.value = 'single'
+    active.value = 0
+  }
+
+  /** 从文档池里彻底移除一份文档，并收拾两组里指向它的下表。 */
+  function removeDoc(index: number): void {
     docs.value.splice(index, 1)
     for (let pane = 0; pane < 2; pane += 1) {
       const tabs = paneTabs.value[pane]
@@ -290,29 +315,29 @@ export const useWorkspace = defineStore('workspace', () => {
       const shifted = tabs.map(item => (item > index ? item - 1 : item))
       paneTabs.value[pane] = shifted
       if (paneIndex.value[pane] === index) {
-        paneIndex.value[pane] = shifted.length ? shifted[Math.min(at, shifted.length - 1)] : -1
+        paneIndex.value[pane] = shifted.length ? shifted[Math.max(0, Math.min(at, shifted.length - 1))] : -1
       } else if (paneIndex.value[pane] > index) {
         paneIndex.value[pane] -= 1
       }
     }
-    // 有一组空了就收成单栏，另一组的标签整体接过来，避免标签丢失。
-    if (layout.value !== 'single' && (!paneTabs.value[0].length || !paneTabs.value[1].length)) {
-      const keep = paneTabs.value[0].length ? 0 : 1
-      paneTabs.value[0] = [...paneTabs.value[keep]]
-      paneIndex.value[0] = paneIndex.value[keep]
-      paneTabs.value[1] = []
-      paneIndex.value[1] = -1
-      layout.value = 'single'
-    }
-    if (layout.value === 'single') active.value = 0
+    collapseEmptyGroup()
     caret.value = { line: 1, col: 1 }
     scheduleStats()
   }
 
-  async function closeDoc(index: number, silent = false): Promise<boolean> {
+  /**
+   * 关闭一组里的标签。
+   * 另一组还开着同一份文档时只收这一处，内容继续留在池里；两处都关了才真正关闭。
+   */
+  async function closeDoc(index: number, pane?: number, silent = false): Promise<boolean> {
     const doc = docs.value[index]
     if (!doc) return false
-    if (doc.dirty && !silent) {
+    const group = pane === 1 ? 1 : pane === 0 ? 0 : active.value
+    const tabs = paneTabs.value[group]
+    const at = tabs.indexOf(index)
+    if (at < 0) return false
+    const shared = paneTabs.value[group === 0 ? 1 : 0].includes(index)
+    if (doc.dirty && !shared && !silent) {
       const label = doc.path ? `${doc.name}.txt` : doc.name
       const ok = await askConfirm({
         title: '关闭文档？',
@@ -322,14 +347,24 @@ export const useWorkspace = defineStore('workspace', () => {
       })
       if (!ok) return false
     }
-    dropDoc(index)
+    tabs.splice(at, 1)
+    if (paneIndex.value[group] === index) {
+      paneIndex.value[group] = tabs.length ? tabs[Math.min(at, tabs.length - 1)] : -1
+    }
+    if (shared) {
+      if (!tabs.length) collapseEmptyGroup()
+      caret.value = { line: 1, col: 1 }
+      scheduleStats()
+    } else {
+      removeDoc(index)
+    }
     return true
   }
 
   async function closeActiveDoc(): Promise<void> {
     const index = paneIndex.value[active.value]
     if (index < 0) return
-    await closeDoc(index)
+    await closeDoc(index, active.value)
   }
 
   async function bootstrap(): Promise<void> {
@@ -385,9 +420,8 @@ export const useWorkspace = defineStore('workspace', () => {
 
   async function createNewFile(pane?: number): Promise<void> {
     const target = pane ?? active.value
-    const keep = settings.value.keepNewDocContent && paneIndex.value[target] >= 0 ? docAt(target).content : ''
     try {
-      const payload = await api.createTextFile(newFileDir(), keep)
+      const payload = await api.createTextFile(newFileDir())
       mountDoc(target, payload, false)
       attach(target)
       log(`新建 ${payload.name}.txt`)
@@ -529,7 +563,7 @@ export const useWorkspace = defineStore('workspace', () => {
         .map((doc, index) => (paths.has(doc.path.toLowerCase()) ? index : -1))
         .filter(index => index >= 0)
         .sort((a, b) => b - a)
-      for (const index of opened) dropDoc(index)
+      for (const index of opened) removeDoc(index)
       log(entries.length === 1 ? `删除 ${entries[0].name}.txt` : `删除 ${entries.length} 个文件`)
       ui().selection = []
       ui().selected = null
@@ -794,23 +828,19 @@ export const useWorkspace = defineStore('workspace', () => {
     requestAnimationFrame(() => restoreSelection(pane, start, start + next.length))
   }
 
-  // 分栏时第二组没有独立文档，就按设置给它起一个（复制当前内容或空白）。
-  function seedPairDoc(): void {
-    if (paneIndex.value[0] < 0) return
-    const source = docAt(0)
-    const doc = mountTemp(1, settings.value.keepPairDocContent ? source.content : '')
-    doc.encoding = source.encoding
-    doc.dirty = false
-  }
-
+  // 分栏时把当前文件在第二组再开一次：同一份文档，两边同步编辑。
   function setLayout(next: Layout): void {
     if (next !== 'single') {
-      // 新的一组要有自己的标签：先沿用「分栏时新建文档」的设置起一个。
-      if (!paneTabs.value[1].length) seedPairDoc()
+      if (!paneTabs.value[1].length) {
+        const current = paneIndex.value[0]
+        if (current >= 0) paneTabs.value[1] = [current]
+      }
       if (paneIndex.value[1] < 0) paneIndex.value[1] = paneTabs.value[1][0] ?? -1
     } else {
-      // 取消分栏时把第二组的标签合并回第一组，标签不丢。
-      if (paneTabs.value[1].length) paneTabs.value[0].push(...paneTabs.value[1])
+      // 取消分栏时把第二组的标签并回第一组，同一份文档只留一个标签。
+      for (const item of paneTabs.value[1]) {
+        if (!paneTabs.value[0].includes(item)) paneTabs.value[0].push(item)
+      }
       if (paneIndex.value[1] >= 0) paneIndex.value[0] = paneIndex.value[1]
       paneTabs.value[1] = []
       paneIndex.value[1] = -1
@@ -950,20 +980,28 @@ export const useWorkspace = defineStore('workspace', () => {
       }
 
       if (payload.docs) {
-        payload.docs.forEach((content, index) => {
-          if (index > 1) return
-          if (paneIndex.value[index] < 0) {
+        // 两组可能开着同一份文档，写回按文档去重，后写的结果覆盖前面的。
+        const opened = [0, 1].map(pane => paneIndex.value[pane]).filter(index => index >= 0)
+        const writes = new Map<number, string>()
+        payload.docs.forEach((content, pane) => {
+          if (pane > 1) return
+          const index = paneIndex.value[pane]
+          if (index < 0) {
             if (!content) return
-            const doc = mountTemp(index, content)
+            const doc = mountTemp(pane, content)
             doc.dirty = true
-            if (index === 1 && layout.value === 'single') layout.value = 'vertical'
+            if (pane === 1 && layout.value === 'single') layout.value = 'vertical'
             return
           }
-          const doc = docs.value[paneIndex.value[index]]
-          if (!doc || doc.content === content) return
+          writes.set(index, content)
+        })
+        if (writes.size < opened.length) log('两个窗格是同一份文档，写回保留最后一次结果')
+        for (const [index, content] of writes) {
+          const doc = docs.value[index]
+          if (!doc || doc.content === content) continue
           doc.content = content
           doc.dirty = true
-        })
+        }
         scheduleStats()
       }
 

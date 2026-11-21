@@ -26,8 +26,8 @@ func TestLoadCreatesFileAndFolder(t *testing.T) {
 	if cfg.FontFamily != DefaultFontFamily || cfg.DecimalPlaces != DefaultDecimals {
 		t.Fatalf("默认值不对: %+v", cfg)
 	}
-	if !cfg.KeepPairDocContent {
-		t.Fatal("文档组继承默认应为开")
+	if cfg.WordWrap || cfg.MatrixWithBrackets {
+		t.Fatalf("布尔默认值不对: %+v", cfg)
 	}
 	if info, err := os.Stat(cfg.FolderPath); err != nil || !info.IsDir() {
 		t.Fatalf("工作目录未创建: %s", cfg.FolderPath)
@@ -109,8 +109,8 @@ func TestPartialSettingsKeepDefaults(t *testing.T) {
 	if cfg.FontFamily != "宋体" || cfg.FontSize != 14 {
 		t.Fatalf("显式字段未生效: %+v", cfg)
 	}
-	if !cfg.KeepPairDocContent {
-		t.Fatal("缺失字段应保留默认 true")
+	if cfg.BackgroundColor != DefaultBgColor {
+		t.Fatal("缺失字段应保留默认背景色")
 	}
 	if cfg.DecimalPlaces != 0 {
 		t.Fatalf("显式 0 应被尊重: %d", cfg.DecimalPlaces)

@@ -168,8 +168,6 @@ export namespace model {
 	    textColor: string;
 	    backgroundColor: string;
 	    wordWrap: boolean;
-	    keepNewDocContent: boolean;
-	    keepPairDocContent: boolean;
 	    decimalPlaces: number;
 	    generateSeparator: string;
 	    matrixWithBrackets: boolean;
@@ -186,8 +184,6 @@ export namespace model {
 	        this.textColor = source["textColor"];
 	        this.backgroundColor = source["backgroundColor"];
 	        this.wordWrap = source["wordWrap"];
-	        this.keepNewDocContent = source["keepNewDocContent"];
-	        this.keepPairDocContent = source["keepPairDocContent"];
 	        this.decimalPlaces = source["decimalPlaces"];
 	        this.generateSeparator = source["generateSeparator"];
 	        this.matrixWithBrackets = source["matrixWithBrackets"];

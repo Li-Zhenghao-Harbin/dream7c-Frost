@@ -55,8 +55,8 @@ export const api = {
     return isDesktop ? invoke(() => bind.ReadFile(path)) : pick(mock.readFile(path))
   },
 
-  createTextFile(dir: string, content: string): Promise<DocPayload> {
-    return isDesktop ? invoke(() => bind.CreateTextFile(dir, content)) : pick(mock.createTextFile(dir, content))
+  createTextFile(dir: string): Promise<DocPayload> {
+    return isDesktop ? invoke(() => bind.CreateTextFile(dir)) : pick(mock.createTextFile(dir))
   },
 
   writeFile(path: string, content: string, encoding: string): Promise<DocPayload> {

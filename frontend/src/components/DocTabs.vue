@@ -28,7 +28,7 @@ function pick(index: number): void {
 function close(index: number, event: MouseEvent): void {
   event.preventDefault()
   event.stopPropagation()
-  void workspace.closeDoc(index)
+  void workspace.closeDoc(index, props.pane)
 }
 
 function wheel(event: WheelEvent): void {

@@ -111,9 +111,9 @@ func (a *App) ListFiles() ([]model.FileEntry, error) {
 }
 
 // CreateTextFile 在指定目录（默认工作目录）直接建一个空 .txt，重名自动编号。
-func (a *App) CreateTextFile(dir, content string) (model.Document, error) {
+func (a *App) CreateTextFile(dir string) (model.Document, error) {
 	folder := workspace.ResolveFolder(a.settings().FolderPath, dir)
-	return workspace.CreateNumbered(folder, "新建文件", content)
+	return workspace.CreateNumbered(folder, "新建文件", "")
 }
 
 // ReadFile 读取一个 .txt。

@@ -29,8 +29,6 @@ type Settings struct {
 	TextColor          string `json:"textColor"`
 	BackgroundColor    string `json:"backgroundColor"`
 	WordWrap           bool   `json:"wordWrap"`
-	KeepNewDocContent  bool   `json:"keepNewDocContent"`
-	KeepPairDocContent bool   `json:"keepPairDocContent"`
 	DecimalPlaces      int    `json:"decimalPlaces"`
 	GenerateSeparator  string `json:"generateSeparator"`
 	MatrixWithBrackets bool   `json:"matrixWithBrackets"`

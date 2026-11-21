@@ -47,8 +47,6 @@ func Defaults() model.Settings {
 		TextColor:          DefaultTextColor,
 		BackgroundColor:    DefaultBgColor,
 		WordWrap:           false,
-		KeepNewDocContent:  false,
-		KeepPairDocContent: true,
 		DecimalPlaces:      DefaultDecimals,
 		GenerateSeparator:  " ",
 		MatrixWithBrackets: false,
@@ -168,8 +166,6 @@ type storedSettings struct {
 	TextColor          *string `json:"textColor"`
 	BackgroundColor    *string `json:"backgroundColor"`
 	WordWrap           *bool   `json:"wordWrap"`
-	KeepNewDocContent  *bool   `json:"keepNewDocContent"`
-	KeepPairDocContent *bool   `json:"keepPairDocContent"`
 	DecimalPlaces      *int    `json:"decimalPlaces"`
 	GenerateSeparator  *string `json:"generateSeparator"`
 	MatrixWithBrackets *bool   `json:"matrixWithBrackets"`
@@ -193,12 +189,6 @@ func (s storedSettings) apply(base model.Settings) model.Settings {
 	}
 	if s.WordWrap != nil {
 		base.WordWrap = *s.WordWrap
-	}
-	if s.KeepNewDocContent != nil {
-		base.KeepNewDocContent = *s.KeepNewDocContent
-	}
-	if s.KeepPairDocContent != nil {
-		base.KeepPairDocContent = *s.KeepPairDocContent
 	}
 	if s.DecimalPlaces != nil {
 		base.DecimalPlaces = *s.DecimalPlaces
