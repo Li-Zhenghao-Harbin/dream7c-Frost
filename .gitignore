@@ -1,0 +1,37 @@
+# ---------------------------------------------------------------- Go / Wails
+# 构建产物
+/build/bin/
+/build/windows/*.exe
+*.exe
+*.dll
+*.test
+*.out
+*.syso
+
+# 依赖（本项目全部走 module proxy，不需要 vendor）
+/vendor/
+
+# ---------------------------------------------------------------- 前端
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/*.tsbuildinfo
+frontend/package.json.md5
+npm-debug.log*
+yarn-error.log*
+
+# ---------------------------------------------------------------- 本地数据
+# 设置与工作目录都在 APPDATA / Documents，仓库内不应出现
+*.bak
+*.tmp
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---------------------------------------------------------------- 工具与编辑器
+/.workbuddy/
+.vscode/
+.idea/
+*.swp
+/specs

@@ -1,0 +1,151 @@
+// 绑定封装：桌面版走 Wails 注入的 window.go，浏览器预览走 mock。
+// 组件只认这里的类型，不直接碰生成代码，也不碰 window.go。
+
+import * as bind from '../wailsjs/go/main/App'
+import { mock } from './mock'
+import type {
+  Bootstrap,
+  ComputeResult,
+  DocPayload,
+  FileEntry,
+  GeneratePayload,
+  Settings,
+  SolsticePayload,
+  TextStats,
+} from './types'
+
+export const isDesktop = typeof window !== 'undefined' && Boolean((window as unknown as { go?: unknown }).go)
+
+function errorMessage(error: unknown): string {
+  if (typeof error === 'string') return error
+  if (error instanceof Error) return error.message
+  return '操作失败'
+}
+
+async function invoke<T>(fn: () => Promise<unknown>): Promise<T> {
+  try {
+    return (await fn()) as T
+  } catch (error) {
+    throw new Error(errorMessage(error))
+  }
+}
+
+function pick<T>(value: T): Promise<T> {
+  return Promise.resolve(value)
+}
+
+export const api = {
+  getBootstrap(): Promise<Bootstrap> {
+    return isDesktop ? invoke(() => bind.GetBootstrap()) : pick(mock.getBootstrap())
+  },
+
+  listFiles(): Promise<FileEntry[]> {
+    return isDesktop ? invoke(() => bind.ListFiles()) : pick(mock.listFiles() as FileEntry[])
+  },
+
+  readFile(path: string): Promise<DocPayload> {
+    return isDesktop ? invoke(() => bind.ReadFile(path)) : pick(mock.readFile(path))
+  },
+
+  writeFile(path: string, content: string, encoding: string): Promise<DocPayload> {
+    return isDesktop ? invoke(() => bind.WriteFile(path, content, encoding)) : pick(mock.writeFile(path, content, encoding))
+  },
+
+  createFile(name: string, content: string): Promise<DocPayload> {
+    return isDesktop ? invoke(() => bind.CreateFile(name, content)) : pick(mock.createFile(name, content))
+  },
+
+  chooseTextFile(): Promise<DocPayload | null> {
+    return isDesktop ? invoke(() => bind.ChooseTextFile()) : pick(mock.pickImportFile())
+  },
+
+  pickImportFile(): Promise<DocPayload | null> {
+    return isDesktop ? invoke(() => bind.PickImportFile()) : pick(mock.pickImportFile())
+  },
+
+  renameFile(path: string, name: string): Promise<DocPayload> {
+    return isDesktop ? invoke(() => bind.RenameFile(path, name)) : pick(mock.renameFile(path, name))
+  },
+
+  deleteFile(path: string): Promise<void> {
+    return isDesktop ? invoke(() => bind.DeleteFile(path)) : pick(mock.deleteFile(path))
+  },
+
+  duplicateFile(path: string): Promise<DocPayload> {
+    return isDesktop ? invoke(() => bind.DuplicateFile(path)) : pick(mock.duplicateFile(path))
+  },
+
+  chooseFolder(): Promise<string> {
+    return isDesktop ? invoke(() => bind.ChooseFolder()) : pick(mock.chooseFolder())
+  },
+
+  chooseSavePath(name: string): Promise<string> {
+    return isDesktop ? invoke(() => bind.ChooseSavePath(name)) : pick(mock.chooseSavePath(name))
+  },
+
+  saveAs(path: string, content: string, encoding: string): Promise<DocPayload> {
+    return isDesktop ? invoke(() => bind.SaveAs(path, content, encoding)) : pick(mock.saveAs(path, content, encoding))
+  },
+
+  saveSettings(settings: Settings): Promise<Settings> {
+    return isDesktop ? invoke(() => bind.SaveSettings(settings)) : pick(mock.saveSettings(settings))
+  },
+
+  resetFolder(): Promise<Settings> {
+    return isDesktop ? invoke(() => bind.ResetFolder()) : pick(mock.resetFolder())
+  },
+
+  analyzeText(text: string): Promise<TextStats> {
+    return isDesktop ? invoke(() => bind.AnalyzeText(text)) : pick(mock.analyzeText(text))
+  },
+
+  computeFormula(op: string, a: string, b = ''): Promise<ComputeResult> {
+    return isDesktop ? invoke(() => bind.ComputeFormula({ op, a, b })) : pick(mock.computeFormula(op, a, b))
+  },
+
+  generateData(payload: GeneratePayload): Promise<ComputeResult> {
+    return isDesktop ? invoke(() => bind.GenerateData(payload)) : pick(mock.generateData(payload))
+  },
+
+  sampleData(text: string, size: number, repeat: boolean): Promise<ComputeResult> {
+    return isDesktop ? invoke(() => bind.SampleData({ text, size, repeat })) : pick(mock.sampleData())
+  },
+
+  transformData(op: string, text: string): Promise<ComputeResult> {
+    return isDesktop ? invoke(() => bind.TransformData({ op, text })) : pick(mock.transformData(op, text))
+  },
+
+  runSolstice(source: string, docs: string[], active: number, output: string, ans: string): Promise<SolsticePayload> {
+    return isDesktop
+      ? invoke(() => bind.RunSolstice({ source, docs, active, output, ans }))
+      : pick(mock.runSolstice())
+  },
+
+  clipboardText(): Promise<string> {
+    return isDesktop ? invoke(() => bind.ClipboardText()) : pick(mock.clipboardText())
+  },
+
+  setClipboardText(text: string): Promise<void> {
+    return isDesktop ? invoke(() => bind.SetClipboardText(text)) : pick(mock.setClipboardText())
+  },
+
+  reveal(path: string): Promise<void> {
+    return isDesktop ? invoke(() => bind.RevealInExplorer(path)) : pick(mock.reveal())
+  },
+
+  openExternal(url: string): Promise<void> {
+    return isDesktop ? invoke(() => bind.OpenExternal(url)) : pick(mock.openExternal())
+  },
+
+  setDirty(value: boolean): Promise<void> {
+    return isDesktop ? invoke(() => bind.SetDirty(value)) : pick(mock.setDirty())
+  },
+
+  forceClose(): Promise<void> {
+    return isDesktop ? invoke(() => bind.ForceClose()) : pick(mock.forceClose())
+  },
+
+  quit(): Promise<void> {
+    return isDesktop ? invoke(() => bind.Quit()) : pick(mock.quit())
+  },
+}

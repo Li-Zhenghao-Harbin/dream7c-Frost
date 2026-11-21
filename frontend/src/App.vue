@@ -1,0 +1,336 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
+
+import { EventsOn } from '../wailsjs/runtime/runtime'
+import { api, isDesktop } from './api'
+import AboutDialog from './components/AboutDialog.vue'
+import AddDialog from './components/AddDialog.vue'
+import AppHeader from './components/AppHeader.vue'
+import CloseGuardDialog from './components/CloseGuardDialog.vue'
+import ConfirmDialog from './components/ConfirmDialog.vue'
+import DocTabs from './components/DocTabs.vue'
+import EditorPane from './components/EditorPane.vue'
+import FileSidebar from './components/FileSidebar.vue'
+import GenerateDialog from './components/GenerateDialog.vue'
+import HelpDialog from './components/HelpDialog.vue'
+import OptionDialog from './components/OptionDialog.vue'
+import OutputPanel from './components/OutputPanel.vue'
+import PropsPopover from './components/PropsPopover.vue'
+import RenameDialog from './components/RenameDialog.vue'
+import RibbonBar from './components/RibbonBar.vue'
+import SampleDialog from './components/SampleDialog.vue'
+import SolsticeDock from './components/SolsticeDock.vue'
+import StatusBar from './components/StatusBar.vue'
+import ToastHost from './components/ToastHost.vue'
+import { useUi } from './stores/ui'
+import { useWorkspace } from './stores/workspace'
+
+const ui = useUi()
+const workspace = useWorkspace()
+
+let stopCloseEvent: (() => void) | null = null
+let stopDropEvent: (() => void) | null = null
+
+const splitStyle = computed(() => {
+  if (workspace.layout === 'single') return [{}, {}]
+  const ratio = Math.min(80, Math.max(20, ui.splitRatio))
+  return [{ flex: `0 0 calc(${ratio}% - 3px)` }, { flex: '1 1 0' }]
+})
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value))
+}
+
+function beginDrag(onMove: (event: MouseEvent) => void): void {
+  document.body.classList.add('dragging')
+  const move = (event: MouseEvent) => onMove(event)
+  const stop = () => {
+    document.body.classList.remove('dragging')
+    window.removeEventListener('mousemove', move)
+    window.removeEventListener('mouseup', stop)
+  }
+  window.addEventListener('mousemove', move)
+  window.addEventListener('mouseup', stop)
+}
+
+function dragSidebar(event: MouseEvent): void {
+  event.preventDefault()
+  const startX = event.clientX
+  const startWidth = ui.sidebarWidth
+  beginDrag(now => {
+    ui.sidebarWidth = clamp(startWidth + now.clientX - startX, 188, 460)
+  })
+}
+
+function dragSplit(event: MouseEvent): void {
+  event.preventDefault()
+  const host = (event.currentTarget as HTMLElement).parentElement
+  if (!host) return
+  const box = host.getBoundingClientRect()
+  const horizontal = workspace.layout === 'horizontal'
+  beginDrag(now => {
+    const ratio = horizontal
+      ? ((now.clientY - box.top) / Math.max(1, box.height)) * 100
+      : ((now.clientX - box.left) / Math.max(1, box.width)) * 100
+    ui.splitRatio = clamp(ratio, 20, 80)
+  })
+}
+
+function dragOutput(event: MouseEvent): void {
+  event.preventDefault()
+  const startY = event.clientY
+  const startHeight = ui.outputHeight
+  beginDrag(now => {
+    ui.outputHeight = clamp(startHeight - (now.clientY - startY), 120, window.innerHeight * 0.7)
+  })
+}
+
+// ------------------------------------------------------------ 快捷键
+
+function typingInField(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null
+  if (!el) return false
+  const tag = el.tagName
+  return tag === 'INPUT' || tag === 'TEXTAREA' || el.isContentEditable
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  const ctrl = event.ctrlKey || event.metaKey
+  if (!ctrl) {
+    if (event.key === '/' && !typingInField(event.target)) {
+      const search = document.querySelector<HTMLInputElement>('#file-search')
+      if (search) {
+        event.preventDefault()
+        search.focus()
+      }
+    }
+    return
+  }
+
+  const key = event.key.toLowerCase()
+  const shift = event.shiftKey
+
+  if (key === 's') {
+    event.preventDefault()
+    void (shift ? workspace.saveAs() : workspace.save())
+    return
+  }
+  if (key === 'n') {
+    event.preventDefault()
+    workspace.createTemp()
+    return
+  }
+  if (key === 'o') {
+    event.preventDefault()
+    ui.openAdd('import')
+    return
+  }
+  if (key === 'f') {
+    event.preventDefault()
+    ui.openFind('find')
+    return
+  }
+  if (key === 'h') {
+    event.preventDefault()
+    ui.openFind('replace')
+    return
+  }
+  if (key === 'z' && !typingInField(event.target)) {
+    event.preventDefault()
+    if (shift) workspace.redo()
+    else workspace.undo()
+    return
+  }
+  if (key === 'y') {
+    event.preventDefault()
+    workspace.redo()
+    return
+  }
+  if (key === 'w') {
+    event.preventDefault()
+    void workspace.closeActiveDoc()
+    return
+  }
+  if (key === 'tab') {
+    event.preventDefault()
+    workspace.cycleDoc(shift ? -1 : 1)
+  }
+}
+
+// ------------------------------------------------------------ 关闭守卫
+
+async function saveAllThenQuit(): Promise<void> {
+  const ok = await workspace.saveAll()
+  if (!ok) return
+  ui.closeGuardOpen = false
+  await api.forceClose()
+}
+
+async function discardAndQuit(): Promise<void> {
+  ui.closeGuardOpen = false
+  await api.forceClose()
+}
+
+watch(
+  () => workspace.anyDirty,
+  value => {
+    void api.setDirty(value)
+  },
+  { immediate: true },
+)
+
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown)
+  if (isDesktop) {
+    stopCloseEvent = EventsOn('app:close-request', () => {
+      ui.closeGuardOpen = true
+    })
+    stopDropEvent = EventsOn('wails:file-drop', (_x: number, _y: number, paths: string[]) => {
+      const target = paths.find(path => /\.txt$/i.test(path))
+      if (target) void workspace.openFile(target)
+    })
+  }
+  void workspace.bootstrap()
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown)
+  stopCloseEvent?.()
+  stopDropEvent?.()
+})
+</script>
+
+<template>
+  <div class="shell">
+    <AppHeader />
+    <RibbonBar />
+
+    <div class="main">
+      <FileSidebar v-if="ui.sidebar" />
+      <div v-if="ui.sidebar" class="vbar" role="separator" @mousedown="dragSidebar" />
+
+      <div class="work">
+        <DocTabs />
+
+        <div class="panes" :class="workspace.layout">
+          <EditorPane :pane="0" :style="splitStyle[0]" />
+          <template v-if="workspace.layout !== 'single'">
+            <div class="hbar" :class="workspace.layout" role="separator" @mousedown="dragSplit" />
+            <EditorPane :pane="1" :style="splitStyle[1]" />
+          </template>
+        </div>
+
+        <template v-if="ui.outputOpen">
+          <div class="hresize" role="separator" @mousedown="dragOutput" />
+          <OutputPanel />
+        </template>
+      </div>
+
+      <SolsticeDock v-if="ui.solsticeOpen" />
+    </div>
+
+    <StatusBar />
+
+    <PropsPopover v-if="ui.propsOpen" />
+
+    <AddDialog v-if="ui.addOpen" />
+    <RenameDialog v-if="ui.renameTarget" />
+    <OptionDialog v-if="ui.settingsOpen" />
+    <GenerateDialog v-if="ui.generateKind" />
+    <SampleDialog v-if="ui.sampleOpen" />
+    <HelpDialog v-if="ui.helpOpen" />
+    <AboutDialog v-if="ui.aboutOpen" />
+    <CloseGuardDialog v-if="ui.closeGuardOpen" @save="saveAllThenQuit" @discard="discardAndQuit" @cancel="ui.closeGuardOpen = false" />
+    <ConfirmDialog />
+    <ToastHost />
+  </div>
+</template>
+
+<style scoped>
+.shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.work {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: var(--fr-surface);
+}
+
+.panes {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.panes.horizontal {
+  flex-direction: column;
+}
+
+.panes.vertical {
+  flex-direction: row;
+}
+
+.vbar {
+  width: 5px;
+  margin-left: -2px;
+  margin-right: -2px;
+  z-index: 2;
+  cursor: col-resize;
+  background: transparent;
+  flex: 0 0 auto;
+  transition: background .12s;
+}
+
+.vbar:hover {
+  background: var(--fr-primary-ring);
+}
+
+.hbar {
+  background: var(--fr-border);
+  flex: 0 0 auto;
+  transition: background .12s;
+}
+
+.hbar.vertical {
+  width: 1px;
+  cursor: col-resize;
+}
+
+.hbar.horizontal {
+  height: 1px;
+  cursor: row-resize;
+}
+
+.hbar:hover {
+  background: var(--fr-primary);
+}
+
+.hresize {
+  height: 5px;
+  margin-top: -2px;
+  margin-bottom: -2px;
+  z-index: 2;
+  cursor: row-resize;
+  background: transparent;
+  flex: 0 0 auto;
+}
+
+.hresize:hover {
+  background: var(--fr-primary-ring);
+}
+</style>

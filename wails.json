@@ -1,0 +1,17 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "柒幻 霜降",
+  "outputfilename": "柒幻 霜降",
+  "build:tags": "native_webview2loader",
+  "frontend:install": "npm install",
+  "frontend:build": "npm run build",
+  "frontend:dev:watcher": "npm run dev",
+  "frontend:dev:serverUrl": "auto",
+  "info": {
+    "companyName": "dream7c",
+    "productName": "柒幻 霜降",
+    "productVersion": "4.0.0",
+    "copyright": "© 2026 柒幻工作室. All rights reserved.",
+    "comments": "纯文本数据处理与 Solstice 脚本"
+  }
+}

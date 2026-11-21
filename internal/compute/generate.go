@@ -1,0 +1,222 @@
+package compute
+
+import (
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"strings"
+	"unicode"
+
+	"github.com/shopspring/decimal"
+
+	"frost/internal/dataset"
+	"frost/internal/num"
+)
+
+// maxGeneratedItems 是单次生成的项数上限，挡住误输入的 999999999。
+const maxGeneratedItems = 1_000_000
+
+// Generated 是生成结果：列表、矩阵、文本三选一。
+type Generated struct {
+	Kind   string // list | matrix | text
+	List   []decimal.Decimal
+	Matrix dataset.Matrix
+	Text   string
+}
+
+// GenerateRequest 是「生成数据」的全部参数。
+type GenerateRequest struct {
+	Kind   string
+	Min    string
+	Max    string
+	Count  int
+	Text   string
+	Init   string
+	Step   string
+	Value  string
+	Rows   int
+	Cols   int
+	Square bool
+}
+
+// Generate 按类型生成数据。
+func Generate(req GenerateRequest) (Generated, error) {
+	switch req.Kind {
+	case "number":
+		return generateNumbers(req)
+	case "letter":
+		return generateLetters(req)
+	case "string":
+		return generateString(req)
+	case "arithmetic":
+		return generateArithmetic(req)
+	case "geometric":
+		return generateGeometric(req)
+	case "matrix":
+		return generateMatrix(req)
+	case "identity":
+		return generateIdentity(req)
+	default:
+		return Generated{}, fmt.Errorf("未知的生成类型 %q", req.Kind)
+	}
+}
+
+func generateNumbers(req GenerateRequest) (Generated, error) {
+	lo, err := num.Parse(req.Min)
+	if err != nil {
+		return Generated{}, fmt.Errorf("最小值: %w", err)
+	}
+	hi, err := num.Parse(req.Max)
+	if err != nil {
+		return Generated{}, fmt.Errorf("最大值: %w", err)
+	}
+	if !num.IsInteger(lo) || !num.IsInteger(hi) {
+		return Generated{}, errors.New("随机整数的最小值和最大值必须是整数")
+	}
+	if lo.GreaterThan(hi) {
+		return Generated{}, errors.New("最小值不能大于最大值")
+	}
+	if req.Count <= 0 || req.Count > maxGeneratedItems {
+		return Generated{}, fmt.Errorf("个数必须在 1 到 %d 之间", maxGeneratedItems)
+	}
+
+	minInt, maxInt := lo.IntPart(), hi.IntPart()
+	span := maxInt - minInt + 1
+	if span <= 0 {
+		return Generated{}, errors.New("取值范围过大")
+	}
+	out := make([]decimal.Decimal, req.Count)
+	for i := range out {
+		out[i] = decimal.NewFromInt(minInt + rand.Int64N(span))
+	}
+	return Generated{Kind: "list", List: out}, nil
+}
+
+func generateLetters(req GenerateRequest) (Generated, error) {
+	lo, hi := []rune(req.Min), []rune(req.Max)
+	if len(lo) != 1 || len(hi) != 1 {
+		return Generated{}, errors.New("起止字符必须是单个字符")
+	}
+	start, end := lo[0], hi[0]
+	if (unicode.IsLower(start) != unicode.IsLower(end)) || (unicode.IsUpper(start) != unicode.IsUpper(end)) {
+		return Generated{}, errors.New("起止字符必须同为小写或同为大写")
+	}
+	if !unicode.IsLetter(start) || !unicode.IsLetter(end) {
+		return Generated{}, errors.New("起止字符必须是字母")
+	}
+	if start > end {
+		return Generated{}, errors.New("起始字符不能大于终止字符")
+	}
+	if req.Count <= 0 || req.Count > maxGeneratedItems {
+		return Generated{}, fmt.Errorf("个数必须在 1 到 %d 之间", maxGeneratedItems)
+	}
+
+	span := int64(end-start) + 1
+	out := make([]decimal.Decimal, req.Count)
+	for i := range out {
+		out[i] = decimal.NewFromInt(int64(start) + rand.Int64N(span))
+	}
+	// 字母用文本形式输出更直观，这里把码点交给上层转字符。
+	return Generated{Kind: "letters", List: out}, nil
+}
+
+func generateString(req GenerateRequest) (Generated, error) {
+	if req.Count <= 0 || req.Count > maxGeneratedItems {
+		return Generated{}, fmt.Errorf("重复次数必须在 1 到 %d 之间", maxGeneratedItems)
+	}
+	parts := make([]string, req.Count)
+	for i := range parts {
+		parts[i] = req.Text
+	}
+	return Generated{Kind: "text", Text: strings.Join(parts, " ")}, nil
+}
+
+func generateArithmetic(req GenerateRequest) (Generated, error) {
+	init, err := num.Parse(req.Init)
+	if err != nil {
+		return Generated{}, fmt.Errorf("初值: %w", err)
+	}
+	step, err := num.Parse(req.Step)
+	if err != nil {
+		return Generated{}, fmt.Errorf("步长: %w", err)
+	}
+	if req.Count <= 0 || req.Count > maxGeneratedItems {
+		return Generated{}, fmt.Errorf("项数必须在 1 到 %d 之间", maxGeneratedItems)
+	}
+	out := make([]decimal.Decimal, req.Count)
+	value := init
+	for i := range out {
+		out[i] = value
+		value = value.Add(step)
+	}
+	return Generated{Kind: "list", List: out}, nil
+}
+
+func generateGeometric(req GenerateRequest) (Generated, error) {
+	init, err := num.Parse(req.Init)
+	if err != nil {
+		return Generated{}, fmt.Errorf("初值: %w", err)
+	}
+	ratio, err := num.Parse(req.Step)
+	if err != nil {
+		return Generated{}, fmt.Errorf("公比: %w", err)
+	}
+	if ratio.IsZero() {
+		return Generated{}, errors.New("公比不能为 0")
+	}
+	if req.Count <= 0 || req.Count > maxGeneratedItems {
+		return Generated{}, fmt.Errorf("项数必须在 1 到 %d 之间", maxGeneratedItems)
+	}
+	out := make([]decimal.Decimal, req.Count)
+	value := init
+	for i := range out {
+		out[i] = value
+		value = value.Mul(ratio)
+	}
+	return Generated{Kind: "list", List: out}, nil
+}
+
+func matrixSize(req GenerateRequest) (rows, cols int, err error) {
+	rows, cols = req.Rows, req.Cols
+	if req.Square {
+		cols = rows
+	}
+	if rows <= 0 || cols <= 0 {
+		return 0, 0, errors.New("行数和列数必须为正整数")
+	}
+	if rows > 200 || cols > 200 {
+		return 0, 0, errors.New("矩阵尺寸不能超过 200×200")
+	}
+	return rows, cols, nil
+}
+
+func generateMatrix(req GenerateRequest) (Generated, error) {
+	rows, cols, err := matrixSize(req)
+	if err != nil {
+		return Generated{}, err
+	}
+	value, err := num.Parse(req.Value)
+	if err != nil {
+		return Generated{}, fmt.Errorf("填充值: %w", err)
+	}
+	m := dataset.NewMatrix(rows, cols)
+	for i := range m.Data {
+		m.Data[i] = value
+	}
+	return Generated{Kind: "matrix", Matrix: m}, nil
+}
+
+func generateIdentity(req GenerateRequest) (Generated, error) {
+	rows, cols, err := matrixSize(req)
+	if err != nil {
+		return Generated{}, err
+	}
+	if rows != cols {
+		return Generated{}, errors.New("单位矩阵必须是方阵")
+	}
+	m := dataset.NewMatrix(rows, cols)
+	for i := 0; i < rows; i++ {
+		m.Set(i, i, decimal.NewFromInt(1))
+	}
+	return Generated{Kind: "matrix", Matrix: m}, nil
+}

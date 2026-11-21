@@ -1,0 +1,992 @@
+import { defineStore } from 'pinia'
+import { computed, ref } from 'vue'
+
+import { api } from '../api'
+import { askConfirm } from '../composables/confirm'
+import { restoreSelection, selectionOf } from '../composables/editorBridge'
+import { toast } from '../composables/toast'
+import type { ComputeResult, DocPayload, FileEntry, GeneratePayload, Settings, TextStats } from '../types'
+import { useUi } from './ui'
+
+export type Layout = 'single' | 'horizontal' | 'vertical'
+export type OutputKind = 'ok' | 'error'
+
+interface Snapshot {
+  content: string
+  start: number
+  end: number
+}
+
+export interface DocState {
+  id: number
+  name: string
+  path: string
+  content: string
+  encoding: string
+  size: number
+  created: string
+  modified: string
+  temp: boolean
+  dirty: boolean
+  history: Snapshot[]
+  histIndex: number
+  histTime: number
+}
+
+export interface OutputState {
+  label: string
+  text: string
+  kind: OutputKind
+  tab: 'output' | 'log'
+}
+
+const HISTORY_LIMIT = 120
+const HISTORY_BYTES = 8_000_000
+const BURST_MS = 600
+
+export function defaultSettings(): Settings {
+  return {
+    folderPath: '',
+    fontFamily: '微软雅黑',
+    fontSize: 13,
+    textColor: '#0f172a',
+    backgroundColor: '#ffffff',
+    wordWrap: false,
+    keepNewDocContent: false,
+    keepPairDocContent: true,
+    decimalPlaces: 15,
+    generateSeparator: ' ',
+    matrixWithBrackets: false,
+  }
+}
+
+function stamp(): string {
+  return new Date().toLocaleString('zh-CN', { hour12: false })
+}
+
+function emptyDoc(): DocState {
+  return {
+    id: 0,
+    name: '',
+    path: '',
+    content: '',
+    encoding: 'UTF-8',
+    size: 0,
+    created: '',
+    modified: '',
+    temp: false,
+    dirty: false,
+    history: [],
+    histIndex: 0,
+    histTime: 0,
+  }
+}
+
+/** 空窗格共用的只读占位，任何写路径都先确认窗格真的挂了文档。 */
+const BLANK_DOC = emptyDoc()
+
+export const useWorkspace = defineStore('workspace', () => {
+  const version = ref('')
+  const settings = ref<Settings>(defaultSettings())
+  const fonts = ref<string[]>([])
+  const files = ref<FileEntry[]>([])
+  const docs = ref<DocState[]>([])
+  const paneIndex = ref<[number, number]>([-1, -1])
+  const layout = ref<Layout>('single')
+  const active = ref(0)
+  const output = ref<OutputState>({ label: '', text: '', kind: 'ok', tab: 'output' })
+  const logs = ref<string[]>([])
+  const ans = ref('')
+  const script = ref('')
+  const stats = ref<TextStats>({ chars: 0, lines: 0, items: 0, numeric: false })
+  const caret = ref({ line: 1, col: 1 })
+  const warning = ref('')
+  const busy = ref(false)
+
+  let nextId = 1
+  let statsTimer = 0
+
+  const docAt = (pane: number): DocState => {
+    const index = paneIndex.value[pane] ?? -1
+    return index >= 0 ? docs.value[index] ?? BLANK_DOC : BLANK_DOC
+  }
+  const docIndexOf = (pane: number): number => paneIndex.value[pane] ?? -1
+  const activeDoc = computed<DocState>(() => docAt(active.value))
+  const anyDirty = computed(() => docs.value.some(doc => doc.dirty))
+  const hasDocs = computed(() => docs.value.length > 0)
+
+  function ui() {
+    return useUi()
+  }
+
+  function log(line: string): void {
+    const now = new Date()
+    const time = [now.getHours(), now.getMinutes(), now.getSeconds()].map(n => String(n).padStart(2, '0')).join(':')
+    logs.value.push(`${time}  ${line}`)
+    if (logs.value.length > 500) logs.value.splice(0, logs.value.length - 500)
+  }
+
+  function describeError(error: unknown): string {
+    return error instanceof Error ? error.message : String(error)
+  }
+
+  function fail(error: unknown): void {
+    const message = describeError(error)
+    toast(message, 'error')
+    log(message)
+  }
+
+  function setOutput(label: string, text: string, kind: OutputKind = 'ok'): void {
+    output.value = { label, text, kind, tab: 'output' }
+    const panel = ui()
+    panel.outputOpen = true
+    if (kind === 'error') panel.outputHeight = Math.max(panel.outputHeight, 168)
+  }
+
+  function applyResult(result: ComputeResult): void {
+    if (!result.ok) {
+      setOutput(result.label || '计算', result.detail || '计算失败', 'error')
+      log(`${result.label || '计算'}：${result.detail || '计算失败'}`)
+      return
+    }
+    const label = result.detail ? `${result.label}（${result.detail}）` : result.label
+    setOutput(label, result.text, 'ok')
+    log(`${label} → ${result.text.length > 160 ? `${result.text.slice(0, 160)}…` : result.text}`)
+  }
+
+  function scheduleStats(): void {
+    window.clearTimeout(statsTimer)
+    statsTimer = window.setTimeout(async () => {
+      try {
+        stats.value = await api.analyzeText(activeDoc.value.content)
+      } catch {
+        /* 统计失败不影响编辑 */
+      }
+    }, 220)
+  }
+
+  // ------------------------------------------------------------ 文档池
+
+  function nextTempName(): string {
+    const used = new Set(docs.value.map(doc => doc.name))
+    if (!used.has('临时文件')) return '临时文件'
+    let n = 2
+    while (used.has(`临时文件 ${n}`)) n += 1
+    return `临时文件 ${n}`
+  }
+
+  /** 新建一个文档并挂到指定窗格，返回它的 id。 */
+  function mountDoc(pane: number, payload: DocPayload, temp: boolean): DocState {
+    const doc = emptyDoc()
+    doc.id = nextId
+    nextId += 1
+    doc.name = payload.name
+    doc.path = payload.path
+    doc.content = payload.content
+    doc.encoding = payload.encoding || 'UTF-8'
+    doc.size = payload.size
+    doc.created = payload.created
+    doc.modified = payload.modified
+    doc.temp = temp
+    doc.history = [{ content: payload.content, start: 0, end: 0 }]
+    doc.histIndex = 0
+    doc.histTime = 0
+    docs.value.push(doc)
+    paneIndex.value[pane] = docs.value.length - 1
+    return doc
+  }
+
+  function mountTemp(pane: number, content: string): DocState {
+    return mountDoc(
+      pane,
+      { name: nextTempName(), path: '', content, encoding: 'UTF-8', size: 0, created: stamp(), modified: '' },
+      true,
+    )
+  }
+
+  function attach(pane: number): void {
+    if (pane === 1 && layout.value === 'single') layout.value = 'vertical'
+    active.value = pane
+    caret.value = { line: 1, col: 1 }
+  }
+
+  /** 把第 index 个文档显示在指定窗格；用于点击标签。 */
+  function activateDoc(index: number, pane?: number): void {
+    if (index < 0 || index >= docs.value.length) return
+    const target = pane ?? active.value
+    if (target === 1 && layout.value === 'single') layout.value = 'vertical'
+    paneIndex.value[target] = index
+    active.value = target
+    caret.value = { line: 1, col: 1 }
+    scheduleStats()
+    requestAnimationFrame(() => {
+      document.querySelector<HTMLTextAreaElement>(`[data-editor="${target}"]`)?.focus()
+    })
+  }
+
+  function cycleDoc(delta: number): void {
+    if (docs.value.length < 2) return
+    const current = paneIndex.value[active.value]
+    const base = current >= 0 ? current : 0
+    activateDoc((base + delta + docs.value.length) % docs.value.length)
+  }
+
+  function dropDoc(index: number): void {
+    docs.value.splice(index, 1)
+    for (let pane = 0; pane < 2; pane += 1) {
+      const current = paneIndex.value[pane]
+      if (current === index) {
+        paneIndex.value[pane] = docs.value.length ? Math.min(index, docs.value.length - 1) : -1
+      } else if (current > index) {
+        paneIndex.value[pane] = current - 1
+      }
+    }
+    if (layout.value !== 'single') {
+      if (paneIndex.value[0] < 0 || paneIndex.value[1] < 0) {
+        layout.value = 'single'
+      } else if (paneIndex.value[0] === paneIndex.value[1]) {
+        const other = docs.value.findIndex((_, i) => i !== paneIndex.value[1])
+        if (other >= 0) paneIndex.value[0] = other
+        else layout.value = 'single'
+      }
+    }
+    if (layout.value === 'single') active.value = 0
+    caret.value = { line: 1, col: 1 }
+    scheduleStats()
+  }
+
+  async function closeDoc(index: number, silent = false): Promise<boolean> {
+    const doc = docs.value[index]
+    if (!doc) return false
+    if (doc.dirty && !silent) {
+      const label = doc.path ? `${doc.name}.txt` : doc.name
+      const ok = await askConfirm({
+        title: '关闭文档？',
+        message: `${label} 有未保存的更改，关闭后会丢失。`,
+        confirmText: '关闭',
+        danger: true,
+      })
+      if (!ok) return false
+    }
+    dropDoc(index)
+    return true
+  }
+
+  async function closeActiveDoc(): Promise<void> {
+    const index = paneIndex.value[active.value]
+    if (index < 0) return
+    await closeDoc(index)
+  }
+
+  async function bootstrap(): Promise<void> {
+    try {
+      const boot = await api.getBootstrap()
+      version.value = boot.version
+      settings.value = boot.settings
+      fonts.value = boot.fonts ?? []
+      files.value = boot.files ?? []
+      warning.value = boot.warning
+      if (boot.warning) log(boot.warning)
+      scheduleStats()
+    } catch (error) {
+      fail(error)
+    }
+  }
+
+  async function refreshFiles(): Promise<void> {
+    try {
+      files.value = await api.listFiles()
+    } catch (error) {
+      fail(error)
+    }
+  }
+
+  async function openFile(path: string, pane?: number): Promise<void> {
+    const target = pane ?? active.value
+    const existing = path ? docs.value.findIndex(doc => doc.path === path) : -1
+    if (existing >= 0) {
+      activateDoc(existing, target)
+      return
+    }
+    try {
+      const payload = await api.readFile(path)
+      mountDoc(target, payload, false)
+      attach(target)
+      log(`打开 ${payload.name}.txt`)
+      scheduleStats()
+    } catch (error) {
+      fail(error)
+    }
+  }
+
+  function createTemp(pane?: number): void {
+    const target = pane ?? active.value
+    const keep = settings.value.keepNewDocContent && paneIndex.value[target] >= 0 ? docAt(target).content : ''
+    const doc = mountTemp(target, keep)
+    doc.dirty = true
+    attach(target)
+    log('新建临时文件')
+    scheduleStats()
+  }
+
+  // ------------------------------------------------------------ 保存
+
+  async function saveIndex(index: number): Promise<void> {
+    const doc = docs.value[index]
+    if (!doc) return
+    if (!doc.path || doc.temp) {
+      await saveIndexAs(index)
+      return
+    }
+    busy.value = true
+    try {
+      const payload = await api.writeFile(doc.path, doc.content, doc.encoding)
+      doc.size = payload.size
+      doc.modified = payload.modified
+      doc.encoding = payload.encoding
+      doc.dirty = false
+      toast('已保存')
+      log(`保存 ${doc.name}.txt`)
+      await refreshFiles()
+    } catch (error) {
+      fail(error)
+    } finally {
+      busy.value = false
+    }
+  }
+
+  async function saveIndexAs(index: number): Promise<void> {
+    const doc = docs.value[index]
+    if (!doc) return
+    busy.value = true
+    try {
+      const path = await api.chooseSavePath(doc.name || '未命名')
+      if (!path) return
+      const payload = await api.saveAs(path, doc.content, doc.encoding)
+      doc.name = payload.name
+      doc.path = payload.path
+      doc.encoding = payload.encoding
+      doc.size = payload.size
+      doc.created = payload.created || doc.created
+      doc.modified = payload.modified
+      doc.temp = false
+      doc.dirty = false
+      toast('已保存')
+      log(`另存为 ${payload.name}.txt`)
+      await refreshFiles()
+    } catch (error) {
+      fail(error)
+    } finally {
+      busy.value = false
+    }
+  }
+
+  async function save(pane?: number): Promise<void> {
+    const index = paneIndex.value[pane ?? active.value]
+    if (index < 0) return
+    await saveIndex(index)
+  }
+
+  async function saveAs(pane?: number): Promise<void> {
+    const index = paneIndex.value[pane ?? active.value]
+    if (index < 0) return
+    await saveIndexAs(index)
+  }
+
+  /** 关闭窗口前逐个保存，任一份没落盘就返回 false。 */
+  async function saveAll(): Promise<boolean> {
+    for (let index = 0; index < docs.value.length; index += 1) {
+      const doc = docs.value[index]
+      if (!doc.dirty) continue
+      await saveIndex(index)
+      if (docs.value[index] && docs.value[index].dirty) return false
+    }
+    return true
+  }
+
+  // ------------------------------------------------------------ 文件操作
+
+  async function createFile(name: string, content: string): Promise<void> {
+    try {
+      const payload = await api.createFile(name, content)
+      mountDoc(active.value, payload, false)
+      attach(active.value)
+      log(`新建 ${payload.name}.txt`)
+      await refreshFiles()
+      ui().addOpen = false
+      scheduleStats()
+    } catch (error) {
+      fail(error)
+    }
+  }
+
+  async function importFile(): Promise<void> {
+    try {
+      const payload = await api.pickImportFile()
+      if (!payload) return
+      mountDoc(active.value, payload, false)
+      attach(active.value)
+      log(`导入 ${payload.name}.txt`)
+      await refreshFiles()
+      ui().addOpen = false
+      scheduleStats()
+    } catch (error) {
+      fail(error)
+    }
+  }
+
+  async function renameFile(entry: FileEntry, name: string): Promise<void> {
+    try {
+      const payload = await api.renameFile(entry.path, name)
+      for (const doc of docs.value) {
+        if (doc.path === entry.path) {
+          doc.path = payload.path
+          doc.name = payload.name
+          doc.dirty = false
+        }
+      }
+      log(`重命名 ${entry.name}.txt → ${payload.name}.txt`)
+      await refreshFiles()
+      ui().renameTarget = null
+    } catch (error) {
+      fail(error)
+    }
+  }
+
+  async function deleteFile(entry: FileEntry): Promise<void> {
+    const ok = await askConfirm({
+      title: '确认删除？',
+      message: `${entry.name}.txt 将被永久删除。`,
+      confirmText: '删除',
+      danger: true,
+    })
+    if (!ok) return
+    try {
+      await api.deleteFile(entry.path)
+      const opened = docs.value
+        .map((doc, index) => (doc.path === entry.path ? index : -1))
+        .filter(index => index >= 0)
+        .sort((a, b) => b - a)
+      for (const index of opened) dropDoc(index)
+      log(`删除 ${entry.name}.txt`)
+      await refreshFiles()
+      scheduleStats()
+    } catch (error) {
+      fail(error)
+    }
+  }
+
+  async function duplicateFile(entry: FileEntry): Promise<void> {
+    try {
+      const payload = await api.duplicateFile(entry.path)
+      log(`复制 ${entry.name}.txt → ${payload.name}.txt`)
+      await refreshFiles()
+      toast('已创建副本')
+    } catch (error) {
+      fail(error)
+    }
+  }
+
+  async function copyPath(entry: FileEntry): Promise<void> {
+    await api.setClipboardText(entry.path)
+    toast('路径已复制')
+  }
+
+  async function reveal(entry: FileEntry): Promise<void> {
+    try {
+      await api.reveal(entry.path)
+    } catch (error) {
+      fail(error)
+    }
+  }
+
+  // ------------------------------------------------------------ 编辑
+
+  function trimHistory(doc: DocState): void {
+    let total = 0
+    for (const snap of doc.history) total += snap.content.length
+    while (doc.history.length > HISTORY_LIMIT || (total > HISTORY_BYTES && doc.history.length > 2)) {
+      const removed = doc.history.shift()
+      if (!removed) break
+      total -= removed.content.length
+      doc.histIndex -= 1
+    }
+    if (doc.histIndex < 0) doc.histIndex = 0
+  }
+
+  function pushHistory(pane: number, force = false): void {
+    const index = paneIndex.value[pane]
+    if (index < 0) return
+    const doc = docs.value[index]
+    const now = Date.now()
+    const sel = selectionOf(pane)
+    const snap: Snapshot = { content: doc.content, start: sel.start, end: sel.end }
+    const atTop = doc.histIndex === doc.history.length - 1
+    if (force || !atTop || now - doc.histTime > BURST_MS) {
+      doc.history.splice(doc.histIndex + 1)
+      doc.history.push(snap)
+      doc.histIndex = doc.history.length - 1
+    } else {
+      doc.history[doc.histIndex] = snap
+    }
+    doc.histTime = now
+    trimHistory(doc)
+  }
+
+  function onInput(pane: number, value: string): void {
+    const index = paneIndex.value[pane]
+    if (index < 0) return
+    const doc = docs.value[index]
+    if (doc.content === value) return
+    doc.content = value
+    doc.dirty = true
+    pushHistory(pane)
+    scheduleStats()
+  }
+
+  function undo(pane?: number): void {
+    const index = paneIndex.value[pane ?? active.value]
+    if (index < 0) return
+    const doc = docs.value[index]
+    if (doc.histIndex <= 0) return
+    doc.histIndex -= 1
+    const snap = doc.history[doc.histIndex]
+    doc.content = snap.content
+    doc.dirty = true
+    doc.histTime = 0
+    scheduleStats()
+    const target = pane ?? active.value
+    requestAnimationFrame(() => restoreSelection(target, snap.start, snap.end))
+  }
+
+  function redo(pane?: number): void {
+    const index = paneIndex.value[pane ?? active.value]
+    if (index < 0) return
+    const doc = docs.value[index]
+    if (doc.histIndex >= doc.history.length - 1) return
+    doc.histIndex += 1
+    const snap = doc.history[doc.histIndex]
+    doc.content = snap.content
+    doc.dirty = true
+    doc.histTime = 0
+    scheduleStats()
+    const target = pane ?? active.value
+    requestAnimationFrame(() => restoreSelection(target, snap.start, snap.end))
+  }
+
+  function replaceRange(pane: number, start: number, end: number, text: string): void {
+    const index = paneIndex.value[pane]
+    if (index < 0) return
+    const doc = docs.value[index]
+    doc.content = doc.content.slice(0, start) + text + doc.content.slice(end)
+    doc.dirty = true
+    pushHistory(pane, true)
+    scheduleStats()
+    requestAnimationFrame(() => restoreSelection(pane, start + text.length, start + text.length))
+  }
+
+  function selectedText(pane?: number): string {
+    const target = pane ?? active.value
+    const index = paneIndex.value[target]
+    if (index < 0) return ''
+    const { start, end } = selectionOf(target)
+    return docs.value[index].content.slice(start, end)
+  }
+
+  async function copy(pane?: number): Promise<void> {
+    const text = selectedText(pane)
+    if (!text) return
+    await api.setClipboardText(text)
+    log(`复制 ${text.length} 个字符`)
+  }
+
+  async function cut(pane?: number): Promise<void> {
+    const target = pane ?? active.value
+    const { start, end } = selectionOf(target)
+    if (start === end) return
+    const text = selectedText(target)
+    await api.setClipboardText(text)
+    replaceRange(target, start, end, '')
+    log(`剪切 ${text.length} 个字符`)
+  }
+
+  async function paste(pane?: number): Promise<void> {
+    const target = pane ?? active.value
+    if (paneIndex.value[target] < 0) return
+    const text = await api.clipboardText()
+    if (!text) return
+    const { start, end } = selectionOf(target)
+    replaceRange(target, start, end, text)
+    log(`粘贴 ${text.length} 个字符`)
+  }
+
+  function deleteSelection(pane?: number): void {
+    const target = pane ?? active.value
+    const { start, end } = selectionOf(target)
+    if (start === end) return
+    replaceRange(target, start, end, '')
+  }
+
+  function selectAll(pane?: number): void {
+    const target = pane ?? active.value
+    const el = document.querySelector<HTMLTextAreaElement>(`[data-editor="${target}"]`)
+    if (!el) return
+    el.focus()
+    el.select()
+  }
+
+  function transformSelection(pane: number, transform: (text: string) => string): void {
+    const index = paneIndex.value[pane]
+    if (index < 0) {
+      toast('未打开文档')
+      return
+    }
+    const { start, end } = selectionOf(pane)
+    if (start === end) {
+      toast('未选择文本')
+      return
+    }
+    const doc = docs.value[index]
+    const selected = doc.content.slice(start, end)
+    const next = transform(selected)
+    if (next === selected) return
+    doc.content = doc.content.slice(0, start) + next + doc.content.slice(end)
+    doc.dirty = true
+    pushHistory(pane, true)
+    scheduleStats()
+    requestAnimationFrame(() => restoreSelection(pane, start, start + next.length))
+  }
+
+  // 分栏时第二组没有独立文档，就按设置给它起一个（复制当前内容或空白）。
+  function seedPairDoc(): void {
+    if (paneIndex.value[0] < 0) return
+    const source = docAt(0)
+    const doc = mountTemp(1, settings.value.keepPairDocContent ? source.content : '')
+    doc.encoding = source.encoding
+    doc.dirty = false
+  }
+
+  function setLayout(next: Layout): void {
+    if (next !== 'single') {
+      const second = paneIndex.value[1]
+      if (second < 0 || second === paneIndex.value[0]) seedPairDoc()
+    }
+    layout.value = next
+    if (next === 'single') active.value = 0
+    scheduleStats()
+  }
+
+  function setActive(pane: number): void {
+    if (pane === 1 && layout.value === 'single') return
+    active.value = pane
+    caret.value = { line: 1, col: 1 }
+    scheduleStats()
+  }
+
+  function updateCaret(position: number): void {
+    const content = activeDoc.value.content
+    const clamped = Math.max(0, Math.min(position, content.length))
+    let line = 1
+    let lastBreak = -1
+    for (let i = 0; i < clamped; i += 1) {
+      if (content.charCodeAt(i) === 10) {
+        line += 1
+        lastBreak = i
+      }
+    }
+    caret.value = { line, col: clamped - lastBreak }
+  }
+
+  // ------------------------------------------------------------ 计算
+
+  // 双矩阵操作固定用两组窗格：上面/左边是第一组，下面/右边是第二组。
+  const PAIR_OPS = new Set(['madd', 'mmul'])
+
+  async function runFormula(op: string): Promise<void> {
+    const doc = activeDoc.value
+    if (paneIndex.value[active.value] < 0) {
+      setOutput('提示', '当前没有打开文档', 'error')
+      return
+    }
+    const pairPane = active.value === 0 ? 1 : 0
+    const pair = docAt(pairPane)
+
+    if (PAIR_OPS.has(op) && (paneIndex.value[0] < 0 || paneIndex.value[1] < 0)) {
+      setOutput('提示', '矩阵加法与矩阵乘法需要分栏后两边各打开一个文档', 'error')
+      return
+    }
+
+    // 单参数操作优先算选中内容，和原版「对选中内容操作」一致。
+    const selection = selectedText()
+    const primary = selection.trim() ? selection : doc.content
+
+    if (!primary.trim() && !PAIR_OPS.has(op)) {
+      setOutput('提示', '当前文档没有内容', 'error')
+      return
+    }
+
+    const left = PAIR_OPS.has(op) ? docAt(0).content : primary
+    const right = PAIR_OPS.has(op) ? docAt(1).content : pair.content
+    try {
+      const result = await api.computeFormula(op, left, right)
+      applyResult(result)
+    } catch (error) {
+      setOutput('计算失败', describeError(error), 'error')
+    }
+  }
+
+  async function generate(payload: GeneratePayload): Promise<void> {
+    try {
+      const result = await api.generateData(payload)
+      applyResult(result)
+      if (result.ok) ui().generateKind = null
+    } catch (error) {
+      setOutput('生成失败', describeError(error), 'error')
+    }
+  }
+
+  async function sample(size: number, repeat: boolean): Promise<void> {
+    const doc = activeDoc.value
+    try {
+      const result = await api.sampleData(doc.content, size, repeat)
+      applyResult(result)
+      if (result.ok) ui().sampleOpen = false
+    } catch (error) {
+      setOutput('抽样失败', describeError(error), 'error')
+    }
+  }
+
+  async function transform(op: string): Promise<void> {
+    const doc = activeDoc.value
+    if (!doc.content.trim()) {
+      setOutput('提示', '当前文档没有内容', 'error')
+      return
+    }
+    try {
+      const result = await api.transformData(op, doc.content)
+      applyResult(result)
+    } catch (error) {
+      setOutput('数据操作失败', describeError(error), 'error')
+    }
+  }
+
+  async function runScript(): Promise<void> {
+    const source = script.value.trim()
+    if (!source) {
+      toast('脚本是空的', 'error')
+      return
+    }
+    try {
+      const payload = await api.runSolstice(
+        source,
+        [docAt(0).content, docAt(1).content],
+        active.value,
+        output.value.text,
+        ans.value,
+      )
+      if (payload.error) {
+        setOutput('Solstice', payload.error, 'error')
+        log(`Solstice：${payload.error}`)
+        return
+      }
+
+      let clipboard: string | null = null
+      let lastText = ''
+      let lastError: string | null = null
+      for (const step of payload.steps ?? []) {
+        if (!step.ok) {
+          lastError = `${step.command}：${step.error}`
+          log(`Solstice 失败 ${step.command} → ${step.error}`)
+          continue
+        }
+        lastText = step.text
+        if (step.target === 'clipboard') clipboard = step.text
+        log(`Solstice ${step.command} → ${step.text.length > 160 ? `${step.text.slice(0, 160)}…` : step.text}`)
+      }
+
+      if (payload.docs) {
+        payload.docs.forEach((content, index) => {
+          if (index > 1) return
+          if (paneIndex.value[index] < 0) {
+            if (!content) return
+            const doc = mountTemp(index, content)
+            doc.dirty = true
+            if (index === 1 && layout.value === 'single') layout.value = 'vertical'
+            return
+          }
+          const doc = docs.value[paneIndex.value[index]]
+          if (!doc || doc.content === content) return
+          doc.content = content
+          doc.dirty = true
+        })
+        scheduleStats()
+      }
+
+      if (clipboard !== null) {
+        await api.setClipboardText(clipboard)
+        log('Solstice 结果已复制到剪贴板')
+      }
+
+      ans.value = payload.ans
+      if (lastError) {
+        setOutput('Solstice', lastError, 'error')
+      } else if (lastText) {
+        setOutput('Solstice', lastText, 'ok')
+      }
+    } catch (error) {
+      setOutput('Solstice 失败', describeError(error), 'error')
+    }
+  }
+
+  function copyOutputToDoc(): void {
+    if (!output.value.text) return
+    const pane = active.value
+    const doc = paneIndex.value[pane] >= 0 ? docAt(pane) : mountTemp(pane, '')
+    doc.content = output.value.text
+    doc.dirty = true
+    pushHistory(pane, true)
+    scheduleStats()
+    log('输出已写入当前文档')
+  }
+
+  async function copyOutput(): Promise<void> {
+    if (!output.value.text) return
+    await api.setClipboardText(output.value.text)
+    toast('已复制')
+  }
+
+  function clearOutput(): void {
+    output.value = { label: '', text: '', kind: 'ok', tab: 'output' }
+  }
+
+  function clearLog(): void {
+    logs.value = []
+  }
+
+  // ------------------------------------------------------------ 设置
+
+  async function applySettings(next: Settings, silent = false): Promise<Settings | null> {
+    try {
+      const before = settings.value.folderPath
+      const saved = await api.saveSettings(next)
+      settings.value = saved
+      if (before !== saved.folderPath) {
+        await refreshFiles()
+        log(`工作目录 → ${saved.folderPath}`)
+      }
+      if (!silent) toast('设置已保存')
+      return saved
+    } catch (error) {
+      fail(error)
+      return null
+    }
+  }
+
+  async function toggleWordWrap(): Promise<void> {
+    await applySettings({ ...settings.value, wordWrap: !settings.value.wordWrap }, true)
+  }
+
+  async function saveOutputAs(): Promise<void> {
+    if (!output.value.text) return
+    try {
+      const path = await api.chooseSavePath('输出')
+      if (!path) return
+      await api.saveAs(path, output.value.text, 'UTF-8')
+      toast('已另存')
+      log(`输出另存为 ${path}`)
+      await refreshFiles()
+    } catch (error) {
+      fail(error)
+    }
+  }
+
+  async function resetFolder(): Promise<void> {
+    try {
+      settings.value = await api.resetFolder()
+      await refreshFiles()
+    } catch (error) {
+      fail(error)
+    }
+  }
+
+  async function chooseFolder(): Promise<void> {
+    try {
+      const folder = await api.chooseFolder()
+      if (!folder) return
+      await applySettings({ ...settings.value, folderPath: folder })
+    } catch (error) {
+      fail(error)
+    }
+  }
+
+  return {
+    version,
+    settings,
+    fonts,
+    files,
+    docs,
+    layout,
+    active,
+    output,
+    logs,
+    ans,
+    script,
+    stats,
+    caret,
+    warning,
+    busy,
+    activeDoc,
+    anyDirty,
+    hasDocs,
+    docAt,
+    docIndexOf,
+    bootstrap,
+    refreshFiles,
+    openFile,
+    createTemp,
+    closeDoc,
+    closeActiveDoc,
+    activateDoc,
+    cycleDoc,
+    save,
+    saveAs,
+    saveAll,
+    createFile,
+    importFile,
+    renameFile,
+    deleteFile,
+    duplicateFile,
+    reveal,
+    copyPath,
+    onInput,
+    undo,
+    redo,
+    copy,
+    cut,
+    paste,
+    deleteSelection,
+    selectAll,
+    transformSelection,
+    setLayout,
+    setActive,
+    updateCaret,
+    runFormula,
+    generate,
+    sample,
+    transform,
+    runScript,
+    copyOutputToDoc,
+    copyOutput,
+    clearOutput,
+    clearLog,
+    applySettings,
+    toggleWordWrap,
+    saveOutputAs,
+    resetFolder,
+    chooseFolder,
+    replaceRange,
+    scheduleStats,
+    setOutput,
+    log,
+  }
+})

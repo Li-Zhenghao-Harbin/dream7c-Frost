@@ -1,0 +1,328 @@
+export namespace main {
+	
+	export class FormulaRequest {
+	    op: string;
+	    a: string;
+	    b: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new FormulaRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.op = source["op"];
+	        this.a = source["a"];
+	        this.b = source["b"];
+	    }
+	}
+	export class GenerateRequest {
+	    kind: string;
+	    min: string;
+	    max: string;
+	    count: number;
+	    text: string;
+	    init: string;
+	    step: string;
+	    value: string;
+	    rows: number;
+	    cols: number;
+	    square: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new GenerateRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
+	        this.min = source["min"];
+	        this.max = source["max"];
+	        this.count = source["count"];
+	        this.text = source["text"];
+	        this.init = source["init"];
+	        this.step = source["step"];
+	        this.value = source["value"];
+	        this.rows = source["rows"];
+	        this.cols = source["cols"];
+	        this.square = source["square"];
+	    }
+	}
+	export class SampleRequest {
+	    text: string;
+	    size: number;
+	    repeat: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new SampleRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.text = source["text"];
+	        this.size = source["size"];
+	        this.repeat = source["repeat"];
+	    }
+	}
+	export class SolsticeRequest {
+	    source: string;
+	    docs: string[];
+	    active: number;
+	    output: string;
+	    ans: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SolsticeRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.source = source["source"];
+	        this.docs = source["docs"];
+	        this.active = source["active"];
+	        this.output = source["output"];
+	        this.ans = source["ans"];
+	    }
+	}
+	export class SolsticeResultPayload {
+	    steps: model.SolsticeStep[];
+	    docs: string[];
+	    output: string;
+	    ans: string;
+	    error: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SolsticeResultPayload(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.steps = this.convertValues(source["steps"], model.SolsticeStep);
+	        this.docs = source["docs"];
+	        this.output = source["output"];
+	        this.ans = source["ans"];
+	        this.error = source["error"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class TransformRequest {
+	    op: string;
+	    text: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new TransformRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.op = source["op"];
+	        this.text = source["text"];
+	    }
+	}
+
+}
+
+export namespace model {
+	
+	export class FileEntry {
+	    name: string;
+	    path: string;
+	    size: number;
+	    created: string;
+	    modified: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new FileEntry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.path = source["path"];
+	        this.size = source["size"];
+	        this.created = source["created"];
+	        this.modified = source["modified"];
+	    }
+	}
+	export class Settings {
+	    folderPath: string;
+	    fontFamily: string;
+	    fontSize: number;
+	    textColor: string;
+	    backgroundColor: string;
+	    wordWrap: boolean;
+	    keepNewDocContent: boolean;
+	    keepPairDocContent: boolean;
+	    decimalPlaces: number;
+	    generateSeparator: string;
+	    matrixWithBrackets: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Settings(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.folderPath = source["folderPath"];
+	        this.fontFamily = source["fontFamily"];
+	        this.fontSize = source["fontSize"];
+	        this.textColor = source["textColor"];
+	        this.backgroundColor = source["backgroundColor"];
+	        this.wordWrap = source["wordWrap"];
+	        this.keepNewDocContent = source["keepNewDocContent"];
+	        this.keepPairDocContent = source["keepPairDocContent"];
+	        this.decimalPlaces = source["decimalPlaces"];
+	        this.generateSeparator = source["generateSeparator"];
+	        this.matrixWithBrackets = source["matrixWithBrackets"];
+	    }
+	}
+	export class Bootstrap {
+	    version: string;
+	    settings: Settings;
+	    fonts: string[];
+	    files: FileEntry[];
+	    warning: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Bootstrap(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.version = source["version"];
+	        this.settings = this.convertValues(source["settings"], Settings);
+	        this.fonts = source["fonts"];
+	        this.files = this.convertValues(source["files"], FileEntry);
+	        this.warning = source["warning"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ComputeResult {
+	    ok: boolean;
+	    label: string;
+	    kind: string;
+	    text: string;
+	    values: string[];
+	    detail: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ComputeResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ok = source["ok"];
+	        this.label = source["label"];
+	        this.kind = source["kind"];
+	        this.text = source["text"];
+	        this.values = source["values"];
+	        this.detail = source["detail"];
+	    }
+	}
+	export class Document {
+	    name: string;
+	    path: string;
+	    content: string;
+	    encoding: string;
+	    size: number;
+	    created: string;
+	    modified: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Document(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.path = source["path"];
+	        this.content = source["content"];
+	        this.encoding = source["encoding"];
+	        this.size = source["size"];
+	        this.created = source["created"];
+	        this.modified = source["modified"];
+	    }
+	}
+	
+	
+	export class SolsticeStep {
+	    command: string;
+	    ok: boolean;
+	    error: string;
+	    label: string;
+	    target: string;
+	    kind: string;
+	    text: string;
+	    ans: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SolsticeStep(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.command = source["command"];
+	        this.ok = source["ok"];
+	        this.error = source["error"];
+	        this.label = source["label"];
+	        this.target = source["target"];
+	        this.kind = source["kind"];
+	        this.text = source["text"];
+	        this.ans = source["ans"];
+	    }
+	}
+	export class TextStats {
+	    chars: number;
+	    lines: number;
+	    items: number;
+	    numeric: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new TextStats(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.chars = source["chars"];
+	        this.lines = source["lines"];
+	        this.items = source["items"];
+	        this.numeric = source["numeric"];
+	    }
+	}
+
+}
+

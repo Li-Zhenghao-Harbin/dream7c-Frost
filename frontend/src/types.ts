@@ -1,0 +1,88 @@
+export interface FileEntry {
+  name: string
+  path: string
+  size: number
+  created: string
+  modified: string
+}
+
+export interface DocPayload {
+  name: string
+  path: string
+  content: string
+  encoding: string
+  size: number
+  created: string
+  modified: string
+}
+
+export interface Settings {
+  folderPath: string
+  fontFamily: string
+  fontSize: number
+  textColor: string
+  backgroundColor: string
+  wordWrap: boolean
+  keepNewDocContent: boolean
+  keepPairDocContent: boolean
+  decimalPlaces: number
+  generateSeparator: string
+  matrixWithBrackets: boolean
+}
+
+export interface Bootstrap {
+  version: string
+  settings: Settings
+  fonts: string[]
+  files: FileEntry[]
+  warning: string
+}
+
+export interface TextStats {
+  chars: number
+  lines: number
+  items: number
+  numeric: boolean
+}
+
+export interface ComputeResult {
+  ok: boolean
+  label: string
+  kind: 'number' | 'list' | 'matrix' | 'text' | ''
+  text: string
+  values: string[] | null
+  detail: string
+}
+
+export interface SolsticeStep {
+  command: string
+  ok: boolean
+  error: string
+  label: string
+  target: string
+  kind: string
+  text: string
+  ans: string
+}
+
+export interface SolsticePayload {
+  steps: SolsticeStep[]
+  docs: string[] | null
+  output: string
+  ans: string
+  error: string
+}
+
+export interface GeneratePayload {
+  kind: string
+  min: string
+  max: string
+  count: number
+  text: string
+  init: string
+  step: string
+  value: string
+  rows: number
+  cols: number
+  square: boolean
+}

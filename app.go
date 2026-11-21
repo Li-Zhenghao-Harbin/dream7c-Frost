@@ -1,0 +1,588 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"unicode/utf8"
+
+	"github.com/shopspring/decimal"
+	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+
+	"frost/internal/compute"
+	"frost/internal/dataset"
+	"frost/internal/model"
+	"frost/internal/num"
+	"frost/internal/paths"
+	"frost/internal/settings"
+	"frost/internal/solstice"
+	"frost/internal/workspace"
+)
+
+// App 是 Wails 绑定的根对象。约定：前端只发意图，校验与落盘都在 Go 侧。
+type App struct {
+	ctx context.Context
+
+	cfg      *settings.Manager
+	bootWarn string
+
+	saveMu  sync.Mutex
+	dirty   atomic.Bool
+	closing atomic.Bool
+}
+
+func (a *App) startup(ctx context.Context) {
+	a.ctx = ctx
+	cfg, err := settings.Load()
+	if err != nil {
+		a.bootWarn = "设置文件不可用：" + err.Error()
+	}
+	a.cfg = cfg
+	if cfg != nil && cfg.Warning() != "" {
+		a.bootWarn = joinWarnings(a.bootWarn, cfg.Warning())
+	}
+}
+
+func (a *App) domReady(ctx context.Context) {
+	a.ctx = ctx
+	// 先显示再最大化：窗口隐藏时调最大化会被随后的 Show 覆盖回普通尺寸。
+	wailsruntime.WindowShow(ctx)
+	wailsruntime.WindowMaximise(ctx)
+}
+
+func (a *App) shutdown(_ context.Context) {}
+
+// GetBootstrap 一次性返回启动上下文：版本、设置、字体、当前目录文件。
+func (a *App) GetBootstrap() model.Bootstrap {
+	cfg := a.settings()
+	files, err := workspace.List(cfg.FolderPath)
+	warning := a.bootWarn
+	if err != nil {
+		warning = joinWarnings(warning, err.Error())
+	}
+	return model.Bootstrap{
+		Version:  productVersion(),
+		Settings: cfg,
+		Fonts:    fontChoices(),
+		Files:    files,
+		Warning:  warning,
+	}
+}
+
+func (a *App) settings() model.Settings {
+	if a.cfg == nil {
+		return settings.Defaults()
+	}
+	return a.cfg.Get()
+}
+
+// ListFiles 重读工作目录。
+func (a *App) ListFiles() ([]model.FileEntry, error) {
+	return workspace.List(a.settings().FolderPath)
+}
+
+// ReadFile 读取一个 .txt。
+func (a *App) ReadFile(path string) (model.Document, error) {
+	if !workspace.IsTextFile(path) {
+		return model.Document{}, errors.New("只能打开 .txt 文件")
+	}
+	return workspace.Read(path)
+}
+
+// WriteFile 保存文档，沿用读入时的编码。
+func (a *App) WriteFile(path, content, encoding string) (model.Document, error) {
+	if !workspace.IsTextFile(path) {
+		return model.Document{}, errors.New("只能保存 .txt 文件")
+	}
+	a.saveMu.Lock()
+	defer a.saveMu.Unlock()
+	return workspace.Write(path, content, encoding)
+}
+
+// CreateFile 在工作目录新建文件。
+func (a *App) CreateFile(name, content string) (model.Document, error) {
+	return workspace.Create(a.settings().FolderPath, name, content)
+}
+
+// PickImportFile 选一个外部 .txt 并复制进工作目录。
+func (a *App) PickImportFile() (model.Document, error) {
+	path, err := wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
+		Title:            "导入文本文件",
+		DefaultDirectory: a.settings().FolderPath,
+		Filters:          []wailsruntime.FileFilter{{DisplayName: "文本文档 (*.txt)", Pattern: "*.txt"}},
+	})
+	if err != nil || path == "" {
+		return model.Document{}, err
+	}
+	return workspace.Import(a.settings().FolderPath, path)
+}
+
+// ChooseTextFile 选一个外部 .txt 并只读入内存，由「添加文件」对话框决定是否落盘。
+func (a *App) ChooseTextFile() (model.Document, error) {
+	path, err := wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
+		Title:            "选择文本文件",
+		DefaultDirectory: a.settings().FolderPath,
+		Filters:          []wailsruntime.FileFilter{{DisplayName: "文本文档 (*.txt)", Pattern: "*.txt"}},
+	})
+	if err != nil || path == "" {
+		return model.Document{}, err
+	}
+	if !workspace.IsTextFile(path) {
+		return model.Document{}, errors.New("只能选择 .txt 文件")
+	}
+	return workspace.Read(path)
+}
+
+// RenameFile 改名。
+func (a *App) RenameFile(path, name string) (model.Document, error) {
+	return workspace.Rename(path, name)
+}
+
+// DeleteFile 删除；前端负责二次确认。
+func (a *App) DeleteFile(path string) error {
+	return workspace.Delete(path)
+}
+
+// DuplicateFile 复制副本。
+func (a *App) DuplicateFile(path string) (model.Document, error) {
+	return workspace.Duplicate(path)
+}
+
+// ChooseFolder 选工作目录。
+func (a *App) ChooseFolder() (string, error) {
+	path, err := wailsruntime.OpenDirectoryDialog(a.ctx, wailsruntime.OpenDialogOptions{
+		Title:            "选择工作目录",
+		DefaultDirectory: a.settings().FolderPath,
+	})
+	if err != nil || path == "" {
+		return "", err
+	}
+	return path, nil
+}
+
+// ChooseSavePath 另存为：只返回目标路径，写盘仍走 WriteFile。
+func (a *App) ChooseSavePath(defaultName string) (string, error) {
+	if strings.TrimSpace(defaultName) == "" {
+		defaultName = "未命名"
+	}
+	path, err := wailsruntime.SaveFileDialog(a.ctx, wailsruntime.SaveDialogOptions{
+		Title:                "另存为",
+		DefaultDirectory:     a.settings().FolderPath,
+		DefaultFilename:      defaultName + workspace.Ext,
+		Filters:              []wailsruntime.FileFilter{{DisplayName: "文本文档 (*.txt)", Pattern: "*.txt"}},
+		CanCreateDirectories: true,
+	})
+	if err != nil || path == "" {
+		return "", err
+	}
+	return path, nil
+}
+
+// SaveAs 写到用户选定的路径。
+func (a *App) SaveAs(path, content, encoding string) (model.Document, error) {
+	a.saveMu.Lock()
+	defer a.saveMu.Unlock()
+	return workspace.SaveAs(path, content, encoding)
+}
+
+// SaveSettings 保存整份设置。
+func (a *App) SaveSettings(next model.Settings) (model.Settings, error) {
+	if a.cfg == nil {
+		return next, errors.New("设置不可用")
+	}
+	return a.cfg.Save(next)
+}
+
+// ResetFolder 把工作目录恢复为默认位置。
+func (a *App) ResetFolder() (model.Settings, error) {
+	folder, err := paths.DefaultWorkspace()
+	if err != nil {
+		return a.settings(), err
+	}
+	if a.cfg == nil {
+		return a.settings(), errors.New("设置不可用")
+	}
+	return a.cfg.SetFolder(folder)
+}
+
+// AnalyzeText 统计字符、行、数据项数。
+func (a *App) AnalyzeText(text string) model.TextStats {
+	stats := model.TextStats{
+		Chars: utf8.RuneCountInString(text),
+		Lines: dataset.CountLines(text),
+	}
+	// 2 MB 以上跳过逐项解析，避免每次按键都卡一次。
+	if len(text) > 2<<20 {
+		stats.Items = -1
+		return stats
+	}
+	stats.Items = dataset.Count(text)
+	_, err := dataset.ParseValues(text)
+	stats.Numeric = err == nil
+	return stats
+}
+
+// FormulaRequest 是公式调用的入参。
+type FormulaRequest struct {
+	Op string `json:"op"`
+	A  string `json:"a"`
+	B  string `json:"b"`
+}
+
+// ComputeFormula 执行公式/矩阵操作。
+func (a *App) ComputeFormula(req FormulaRequest) (model.ComputeResult, error) {
+	spec, ok := compute.Lookup(req.Op)
+	if !ok {
+		return model.ComputeResult{}, fmt.Errorf("未知的操作 %q", req.Op)
+	}
+	display := a.display()
+
+	var (
+		result compute.Result
+		err    error
+	)
+	switch spec.Group {
+	case compute.GroupValues:
+		values, parseErr := dataset.ParseValues(req.A)
+		if parseErr != nil {
+			return model.ComputeResult{}, parseErr
+		}
+		result, err = compute.RunValues(req.Op, values)
+	case compute.GroupMatrix:
+		matrix, parseErr := dataset.ParseMatrix(req.A)
+		if parseErr != nil {
+			return model.ComputeResult{}, parseErr
+		}
+		result, err = compute.RunMatrices(req.Op, matrix, dataset.Matrix{})
+	case compute.GroupMatrix2:
+		if req.Op == "mscalar" {
+			values, parseErr := dataset.ParseValues(req.A)
+			if parseErr != nil || len(values) != 1 {
+				return model.ComputeResult{}, errors.New("数乘的第一个参数必须是单个数字")
+			}
+			scalar := dataset.Matrix{Rows: 1, Cols: 1, Data: values[:1]}
+			matrix, parseErr := dataset.ParseMatrix(req.B)
+			if parseErr != nil {
+				return model.ComputeResult{}, parseErr
+			}
+			result, err = compute.RunMatrices(req.Op, scalar, matrix)
+			break
+		}
+		left, parseErr := dataset.ParseMatrix(req.A)
+		if parseErr != nil {
+			return model.ComputeResult{}, parseErr
+		}
+		right, parseErr := dataset.ParseMatrix(req.B)
+		if parseErr != nil {
+			return model.ComputeResult{}, parseErr
+		}
+		result, err = compute.RunMatrices(req.Op, left, right)
+	}
+	if err != nil {
+		return model.ComputeResult{OK: false, Label: spec.Label, Detail: err.Error()}, nil
+	}
+	return formatResult(result, spec.Label, display), nil
+}
+
+// GenerateRequest 是「生成数据」的入参。
+type GenerateRequest struct {
+	Kind   string `json:"kind"`
+	Min    string `json:"min"`
+	Max    string `json:"max"`
+	Count  int    `json:"count"`
+	Text   string `json:"text"`
+	Init   string `json:"init"`
+	Step   string `json:"step"`
+	Value  string `json:"value"`
+	Rows   int    `json:"rows"`
+	Cols   int    `json:"cols"`
+	Square bool   `json:"square"`
+}
+
+// GenerateData 生成随机数、数列或矩阵。
+func (a *App) GenerateData(req GenerateRequest) (model.ComputeResult, error) {
+	display := a.display()
+	generated, err := compute.Generate(compute.GenerateRequest{
+		Kind:   req.Kind,
+		Min:    req.Min,
+		Max:    req.Max,
+		Count:  req.Count,
+		Text:   req.Text,
+		Init:   req.Init,
+		Step:   req.Step,
+		Value:  req.Value,
+		Rows:   req.Rows,
+		Cols:   req.Cols,
+		Square: req.Square,
+	})
+	if err != nil {
+		return model.ComputeResult{OK: false, Detail: err.Error()}, nil
+	}
+
+	switch generated.Kind {
+	case "list":
+		return model.ComputeResult{
+			OK:     true,
+			Label:  "生成数据",
+			Kind:   "list",
+			Text:   display.Numbers(generated.List),
+			Values: formatAll(generated.List, display.Decimals),
+		}, nil
+	case "letters":
+		return model.ComputeResult{
+			OK:    true,
+			Label: "随机字符",
+			Kind:  "list",
+			Text:  display.Letters(generated.List),
+		}, nil
+	case "matrix":
+		return model.ComputeResult{
+			OK:    true,
+			Label: "生成矩阵",
+			Kind:  "matrix",
+			Text:  display.Matrix(generated.Matrix),
+		}, nil
+	default:
+		return model.ComputeResult{OK: true, Label: "生成数据", Kind: "text", Text: generated.Text}, nil
+	}
+}
+
+// SampleRequest 是抽样入参。
+type SampleRequest struct {
+	Text   string `json:"text"`
+	Size   int    `json:"size"`
+	Repeat bool   `json:"repeat"`
+}
+
+// SampleData 随机抽样（按字符串处理，不要求数值）。
+func (a *App) SampleData(req SampleRequest) (model.ComputeResult, error) {
+	values := dataset.Split(req.Text)
+	sampled, err := compute.SampleStrings(values, req.Size, req.Repeat)
+	if err != nil {
+		return model.ComputeResult{OK: false, Label: "随机抽样", Detail: err.Error()}, nil
+	}
+	display := a.display()
+	return model.ComputeResult{
+		OK:    true,
+		Label: "随机抽样",
+		Kind:  "list",
+		Text:  display.Strings(sampled),
+	}, nil
+}
+
+// TransformRequest 是排序/去重入参。
+type TransformRequest struct {
+	Op   string `json:"op"`
+	Text string `json:"text"`
+}
+
+// TransformData 排序、逆序、乱序、去重。
+func (a *App) TransformData(req TransformRequest) (model.ComputeResult, error) {
+	display := a.display()
+	switch req.Op {
+	case "sortasc", "sortdesc", "distinct":
+		values, err := dataset.ParseValues(req.Text)
+		if err != nil {
+			return model.ComputeResult{OK: false, Detail: err.Error()}, nil
+		}
+		var result []string
+		switch req.Op {
+		case "sortasc":
+			result = formatAll(compute.SortNumbers(values, false), display.Decimals)
+			return model.ComputeResult{OK: true, Label: "升序排序", Kind: "list", Text: display.Strings(result), Values: result}, nil
+		case "sortdesc":
+			result = formatAll(compute.SortNumbers(values, true), display.Decimals)
+			return model.ComputeResult{OK: true, Label: "降序排序", Kind: "list", Text: display.Strings(result), Values: result}, nil
+		default:
+			result = formatAll(compute.DistinctNumbers(values), display.Decimals)
+			return model.ComputeResult{OK: true, Label: "删除重复", Kind: "list", Text: display.Strings(result), Values: result}, nil
+		}
+	case "reverse":
+		values := dataset.Split(req.Text)
+		for i, j := 0, len(values)-1; i < j; i, j = i+1, j-1 {
+			values[i], values[j] = values[j], values[i]
+		}
+		return model.ComputeResult{OK: true, Label: "逆序", Kind: "list", Text: display.Strings(values)}, nil
+	case "shuffle":
+		values := compute.ShuffleStrings(dataset.Split(req.Text))
+		return model.ComputeResult{OK: true, Label: "乱序", Kind: "list", Text: display.Strings(values)}, nil
+	default:
+		return model.ComputeResult{}, fmt.Errorf("未知的数据操作 %q", req.Op)
+	}
+}
+
+// SolsticeRequest 是脚本执行入参。
+type SolsticeRequest struct {
+	Source string   `json:"source"`
+	Docs   []string `json:"docs"`
+	Active int      `json:"active"`
+	Output string   `json:"output"`
+	Ans    string   `json:"ans"`
+}
+
+// SolsticeResultPayload 是脚本结果，文档被改写时一并回传。
+type SolsticeResultPayload struct {
+	Steps  []model.SolsticeStep `json:"steps"`
+	Docs   []string             `json:"docs"`
+	Output string               `json:"output"`
+	Ans    string               `json:"ans"`
+	Error  string               `json:"error"`
+}
+
+// RunSolstice 执行 Solstice 脚本。
+func (a *App) RunSolstice(req SolsticeRequest) (SolsticeResultPayload, error) {
+	if strings.TrimSpace(req.Source) == "" {
+		return SolsticeResultPayload{Error: "脚本是空的"}, nil
+	}
+	var docs [2]string
+	for i := 0; i < 2 && i < len(req.Docs); i++ {
+		docs[i] = req.Docs[i]
+	}
+	display := a.display()
+	outcome, err := solstice.Run(req.Source, solstice.Input{
+		Docs:      docs,
+		Active:    req.Active,
+		Output:    req.Output,
+		Ans:       req.Ans,
+		Decimals:  display.Decimals,
+		Separator: display.Separator,
+	})
+	if err != nil {
+		return SolsticeResultPayload{Error: err.Error()}, nil
+	}
+
+	steps := make([]model.SolsticeStep, len(outcome.Steps))
+	for i, step := range outcome.Steps {
+		steps[i] = model.SolsticeStep{
+			Command: step.Command,
+			OK:      step.OK,
+			Error:   step.Error,
+			Label:   step.Label,
+			Target:  step.Target,
+			Kind:    step.Kind,
+			Text:    step.Text,
+			Ans:     step.Ans,
+		}
+	}
+	return SolsticeResultPayload{
+		Steps:  steps,
+		Docs:   []string{outcome.Docs[0], outcome.Docs[1]},
+		Output: outcome.Output,
+		Ans:    outcome.Ans,
+	}, nil
+}
+
+// RevealInExplorer 在资源管理器里选中文件。
+func (a *App) RevealInExplorer(path string) error {
+	cmd := exec.Command("explorer", "/select,"+path)
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("无法打开资源管理器: %w", err)
+	}
+	return nil
+}
+
+// OpenExternal 只允许 http/https。
+func (a *App) OpenExternal(url string) {
+	if strings.HasPrefix(url, "http://") || strings.HasPrefix(url, "https://") {
+		wailsruntime.BrowserOpenURL(a.ctx, url)
+	}
+}
+
+// ClipboardText 读剪贴板。
+func (a *App) ClipboardText() string {
+	text, _ := wailsruntime.ClipboardGetText(a.ctx)
+	return text
+}
+
+// SetClipboardText 写剪贴板。
+func (a *App) SetClipboardText(text string) {
+	wailsruntime.ClipboardSetText(a.ctx, text)
+}
+
+// SetDirty 由前端同步「是否有未保存改动」，供关闭守卫判断。
+func (a *App) SetDirty(value bool) {
+	a.dirty.Store(value)
+}
+
+// beforeClose 装到 OnBeforeClose：有未保存改动时先问前端。
+func (a *App) beforeClose(_ context.Context) bool {
+	if a.closing.Load() || !a.dirty.Load() {
+		return false
+	}
+	if a.ctx != nil {
+		wailsruntime.EventsEmit(a.ctx, "app:close-request")
+	}
+	return true
+}
+
+// ForceClose 由前端在确认放弃改动后调用。
+func (a *App) ForceClose() {
+	a.closing.Store(true)
+	if a.ctx != nil {
+		wailsruntime.Quit(a.ctx)
+	}
+}
+
+// Quit 直接退出（无未保存改动时）。
+func (a *App) Quit() {
+	a.ForceClose()
+}
+
+// FolderName 返回目录的显示名，用于底栏。
+func (a *App) FolderName(folder string) string {
+	return filepath.Base(folder)
+}
+
+func (a *App) display() compute.Display {
+	cfg := a.settings()
+	return compute.Display{
+		Separator: cfg.GenerateSeparator,
+		Brackets:  cfg.MatrixWithBrackets,
+		Decimals:  num.Clamp(cfg.DecimalPlaces),
+	}
+}
+
+func formatResult(result compute.Result, label string, display compute.Display) model.ComputeResult {
+	switch result.Kind {
+	case "number":
+		text := num.Format(result.Number, display.Decimals)
+		return model.ComputeResult{OK: true, Label: label, Kind: "number", Text: text, Values: []string{text}, Detail: result.Note}
+	case "list":
+		return model.ComputeResult{
+			OK:     true,
+			Label:  label,
+			Kind:   "list",
+			Text:   display.Numbers(result.List),
+			Values: formatAll(result.List, display.Decimals),
+			Detail: result.Note,
+		}
+	case "matrix":
+		return model.ComputeResult{OK: true, Label: label, Kind: "matrix", Text: display.Matrix(result.Matrix)}
+	default:
+		return model.ComputeResult{OK: true, Label: label, Kind: "text", Text: result.Note}
+	}
+}
+
+func formatAll(values []decimal.Decimal, places int) []string {
+	out := make([]string, len(values))
+	for i, v := range values {
+		out[i] = num.Format(v, places)
+	}
+	return out
+}
+
+func joinWarnings(a, b string) string {
+	switch {
+	case a == "":
+		return b
+	case b == "":
+		return a
+	default:
+		return a + "；" + b
+	}
+}

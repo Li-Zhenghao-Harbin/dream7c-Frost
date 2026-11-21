@@ -1,0 +1,85 @@
+// Package model 定义跨层数据结构：前端拿到的形状就写在这里，别处不再另造。
+package model
+
+// FileEntry 是工作目录里的一个 .txt 文件。
+type FileEntry struct {
+	Name     string `json:"name"`
+	Path     string `json:"path"`
+	Size     int64  `json:"size"`
+	Created  string `json:"created"`
+	Modified string `json:"modified"`
+}
+
+// Document 是一份已读入内存的文档。
+type Document struct {
+	Name     string `json:"name"`
+	Path     string `json:"path"`
+	Content  string `json:"content"`
+	Encoding string `json:"encoding"`
+	Size     int64  `json:"size"`
+	Created  string `json:"created"`
+	Modified string `json:"modified"`
+}
+
+// Settings 是全部用户可配置项。字段名与 settings.json 一致。
+type Settings struct {
+	FolderPath         string `json:"folderPath"`
+	FontFamily         string `json:"fontFamily"`
+	FontSize           int    `json:"fontSize"`
+	TextColor          string `json:"textColor"`
+	BackgroundColor    string `json:"backgroundColor"`
+	WordWrap           bool   `json:"wordWrap"`
+	KeepNewDocContent  bool   `json:"keepNewDocContent"`
+	KeepPairDocContent bool   `json:"keepPairDocContent"`
+	DecimalPlaces      int    `json:"decimalPlaces"`
+	GenerateSeparator  string `json:"generateSeparator"`
+	MatrixWithBrackets bool   `json:"matrixWithBrackets"`
+}
+
+// Bootstrap 是启动时一次性返回的上下文。
+type Bootstrap struct {
+	Version  string      `json:"version"`
+	Settings Settings    `json:"settings"`
+	Fonts    []string    `json:"fonts"`
+	Files    []FileEntry `json:"files"`
+	Warning  string      `json:"warning"`
+}
+
+// TextStats 是编辑区状态栏用的统计。
+type TextStats struct {
+	Chars   int  `json:"chars"`
+	Lines   int  `json:"lines"`
+	Items   int  `json:"items"`
+	Numeric bool `json:"numeric"`
+}
+
+// ComputeResult 是公式/数据操作统一的结果形状。
+// Kind 取 number / list / matrix / text；Text 已是可直接显示的字符串。
+type ComputeResult struct {
+	OK     bool     `json:"ok"`
+	Label  string   `json:"label"`
+	Kind   string   `json:"kind"`
+	Text   string   `json:"text"`
+	Values []string `json:"values"`
+	Detail string   `json:"detail"`
+}
+
+// SolsticeStep 是一条 Solstice 命令的执行结果。
+type SolsticeStep struct {
+	Command string `json:"command"`
+	OK      bool   `json:"ok"`
+	Error   string `json:"error"`
+	Label   string `json:"label"`
+	Target  string `json:"target"`
+	Kind    string `json:"kind"`
+	Text    string `json:"text"`
+	Ans     string `json:"ans"`
+}
+
+// SolsticeResult 是一整段脚本的执行结果。
+type SolsticeResult struct {
+	OK    bool           `json:"ok"`
+	Steps []SolsticeStep `json:"steps"`
+	Ans   string         `json:"ans"`
+	Error string         `json:"error"`
+}
