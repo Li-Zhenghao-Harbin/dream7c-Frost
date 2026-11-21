@@ -4,7 +4,6 @@ import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { EventsOn } from '../wailsjs/runtime/runtime'
 import { api, isDesktop } from './api'
 import AboutDialog from './components/AboutDialog.vue'
-import AddDialog from './components/AddDialog.vue'
 import AppHeader from './components/AppHeader.vue'
 import CloseGuardDialog from './components/CloseGuardDialog.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
@@ -122,7 +121,7 @@ function onKeydown(event: KeyboardEvent): void {
   }
   if (key === 'o') {
     event.preventDefault()
-    ui.openAdd('import')
+    void workspace.importFile()
     return
   }
   if (key === 'f') {
@@ -233,7 +232,6 @@ onBeforeUnmount(() => {
 
     <PropsPopover v-if="ui.propsOpen" />
 
-    <AddDialog v-if="ui.addOpen" />
     <RenameDialog v-if="ui.renameTarget" />
     <OptionDialog v-if="ui.settingsOpen" />
     <GenerateDialog v-if="ui.generateKind" />

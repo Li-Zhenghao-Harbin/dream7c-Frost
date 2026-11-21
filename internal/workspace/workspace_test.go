@@ -122,3 +122,59 @@ func TestListSkipsNonTxt(t *testing.T) {
 		t.Fatalf("Path 应是完整路径: %q", files[0].Path)
 	}
 }
+
+func TestListWalksSubdirectories(t *testing.T) {
+	dir := t.TempDir()
+	sub := filepath.Join(dir, "数据", "2026")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	hidden := filepath.Join(dir, ".git")
+	if err := os.MkdirAll(hidden, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(dir, "根.txt"), []byte("1"), 0o644)
+	os.WriteFile(filepath.Join(sub, "十月.txt"), []byte("22"), 0o644)
+	os.WriteFile(filepath.Join(sub, "note.md"), []byte("4"), 0o644)
+	os.WriteFile(filepath.Join(hidden, "hidden.txt"), []byte("3"), 0o644)
+
+	files, err := List(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 2 {
+		t.Fatalf("应只收录可见的 .txt: %+v", files)
+	}
+	byName := map[string]string{}
+	for _, file := range files {
+		byName[file.Name] = filepath.Dir(file.Path)
+	}
+	if byName["根"] != dir {
+		t.Fatalf("根目录文件路径不对: %+v", byName)
+	}
+	if byName["十月"] != sub {
+		t.Fatalf("子目录文件路径不对: %+v", byName)
+	}
+}
+
+func TestImportRenamesOnConflict(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(t.TempDir(), "数据.txt")
+	if err := os.WriteFile(src, []byte("1 2"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	first, err := Import(dir, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Name != "数据" {
+		t.Fatalf("首次导入名 = %q", first.Name)
+	}
+	second, err := Import(dir, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Name != "数据 (2)" {
+		t.Fatalf("重名导入名 = %q", second.Name)
+	}
+}

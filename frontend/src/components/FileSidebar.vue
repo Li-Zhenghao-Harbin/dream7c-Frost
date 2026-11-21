@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+
+import { buildFileTree, flattenTree, searchRows, type TreeRow } from '../fileTree'
 import { useUi } from '../stores/ui'
 import { useWorkspace } from '../stores/workspace'
 import type { FileEntry } from '../types'
@@ -10,21 +12,17 @@ const workspace = useWorkspace()
 const query = ref('')
 const menu = ref<{ entry: FileEntry; x: number; y: number } | null>(null)
 const listEl = ref<HTMLElement | null>(null)
+const collapsed = ref<Set<string>>(new Set())
+const focused = ref('')
 
-const filtered = computed(() => {
-  const keyword = query.value.trim().toLowerCase()
-  if (!keyword) return workspace.files
-  return workspace.files.filter(file => file.name.toLowerCase().includes(keyword))
-})
+const tree = computed(() => buildFileTree(workspace.files, workspace.settings.folderPath))
+const rows = computed<TreeRow[]>(() =>
+  query.value.trim()
+    ? searchRows(workspace.files, workspace.settings.folderPath, query.value)
+    : flattenTree(tree.value, collapsed.value),
+)
 
 const currentPath = computed(() => workspace.activeDoc.path)
-
-const folderLabel = computed(() => {
-  const path = workspace.settings.folderPath
-  if (!path) return '未设置目录'
-  const parts = path.split(/[\\/]/).filter(Boolean)
-  return parts.slice(-2).join(' / ')
-})
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -32,16 +30,42 @@ function formatSize(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
-function pick(file: FileEntry): void {
-  ui.selected = file
-  void workspace.openFile(file.path)
+function isOpen(row: TreeRow): boolean {
+  return !collapsed.value.has(row.node.path)
 }
 
-function openMenu(event: MouseEvent, file: FileEntry): void {
-  ui.selected = file
+function toggle(path: string): void {
+  const next = new Set(collapsed.value)
+  if (next.has(path)) next.delete(path)
+  else next.add(path)
+  collapsed.value = next
+}
+
+function pick(entry: FileEntry): void {
+  ui.selected = entry
+  void workspace.openFile(entry.path)
+}
+
+function focusRow(row: TreeRow): void {
+  focused.value = row.node.path
+  if (row.node.entry) ui.selected = row.node.entry
+}
+
+function activate(row: TreeRow): void {
+  focusRow(row)
+  if (row.node.dir) {
+    toggle(row.node.path)
+    return
+  }
+  if (row.node.entry) pick(row.node.entry)
+}
+
+function openMenu(event: MouseEvent, entry: FileEntry): void {
+  ui.selected = entry
+  focused.value = entry.path
   const x = Math.min(event.clientX, window.innerWidth - 190)
   const y = Math.min(event.clientY, window.innerHeight - 330)
-  menu.value = { entry: file, x, y }
+  menu.value = { entry, x, y }
 }
 
 function closeMenu(): void {
@@ -82,11 +106,21 @@ function act(action: 'open' | 'save' | 'saveAs' | 'rename' | 'delete' | 'duplica
 }
 
 function move(delta: number): void {
-  if (!filtered.value.length) return
-  const index = filtered.value.findIndex(file => file.path === ui.selected?.path)
-  const next = index < 0 ? 0 : (index + delta + filtered.value.length) % filtered.value.length
-  ui.selected = filtered.value[next]
-  listEl.value?.querySelector<HTMLElement>(`[data-path="${CSS.escape(filtered.value[next].path)}"]`)?.scrollIntoView({ block: 'nearest' })
+  if (!rows.value.length) return
+  const index = rows.value.findIndex(row => row.node.path === focused.value)
+  const next = index < 0 ? 0 : (index + delta + rows.value.length) % rows.value.length
+  const row = rows.value[next]
+  focusRow(row)
+  listEl.value?.querySelector<HTMLElement>(`[data-path="${CSS.escape(row.node.path)}"]`)?.scrollIntoView({ block: 'nearest' })
+}
+
+function focusedRow(): TreeRow | null {
+  return rows.value.find(row => row.node.path === focused.value) ?? null
+}
+
+function activateFocused(): void {
+  const row = focusedRow() ?? rows.value[0] ?? null
+  if (row) activate(row)
 }
 
 function onKey(event: KeyboardEvent): void {
@@ -96,8 +130,21 @@ function onKey(event: KeyboardEvent): void {
   } else if (event.key === 'ArrowUp') {
     event.preventDefault()
     move(-1)
+  } else if (event.key === 'ArrowRight') {
+    const row = focusedRow()
+    if (row?.node.dir && !isOpen(row)) {
+      event.preventDefault()
+      toggle(row.node.path)
+    }
+  } else if (event.key === 'ArrowLeft') {
+    const row = focusedRow()
+    if (row?.node.dir && isOpen(row)) {
+      event.preventDefault()
+      toggle(row.node.path)
+    }
   } else if (event.key === 'Enter') {
-    if (ui.selected) pick(ui.selected)
+    event.preventDefault()
+    activateFocused()
   } else if (event.key === 'Delete') {
     if (ui.selected) void workspace.deleteFile(ui.selected)
   }
@@ -108,6 +155,9 @@ watch(
   files => {
     if (ui.selected && !files.some(file => file.path === ui.selected?.path)) {
       ui.selected = null
+    }
+    if (focused.value && !files.some(file => file.path === focused.value)) {
+      focused.value = ''
     }
   },
 )
@@ -131,10 +181,10 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
         spellcheck="false"
         @keydown.down.prevent="move(1)"
         @keydown.up.prevent="move(-1)"
-        @keydown.enter.prevent="ui.selected && pick(ui.selected)"
+        @keydown.enter.prevent="activateFocused()"
         @keydown.esc="query = ''"
       />
-      <button class="fr-icon-btn tiny" type="button" title="添加文件" @click="ui.openAdd('new')">
+      <button class="fr-icon-btn tiny" type="button" title="新建临时文件" @click="workspace.createTemp()">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
           <path d="M12 5v14M5 12h14" stroke-linecap="round" />
         </svg>
@@ -143,25 +193,66 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
 
     <div ref="listEl" class="list" tabindex="0" @keydown="onKey">
       <button
-        v-for="file in filtered"
-        :key="file.path"
+        v-for="row in rows"
+        :key="row.node.path"
         class="row"
-        :class="{ on: currentPath === file.path, picked: ui.selected?.path === file.path }"
+        :class="{
+          dir: row.node.dir,
+          on: currentPath === row.node.path,
+          picked: focused === row.node.path,
+        }"
         type="button"
-        :data-path="file.path"
-        @click="pick(file)"
-        @contextmenu.prevent="openMenu($event, file)"
+        :data-path="row.node.path"
+        :style="{ paddingLeft: `${8 + row.depth * 14}px` }"
+        @click="activate(row)"
+        @contextmenu.prevent="row.node.entry && openMenu($event, row.node.entry)"
       >
-        <span class="row-name">{{ file.name }}</span>
-        <span class="row-size">{{ formatSize(file.size) }}</span>
+        <span class="chev" :class="{ open: row.node.dir && isOpen(row) }">
+          <svg
+            v-if="row.node.dir"
+            width="9"
+            height="9"
+            viewBox="0 0 10 10"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M3.4 1.6L6.8 5l-3.4 3.4" />
+          </svg>
+        </span>
+        <svg
+          v-if="row.node.dir"
+          class="glyph folder"
+          width="13"
+          height="13"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+        >
+          <path d="M3.5 7.4a1.6 1.6 0 0 1 1.6-1.6h3.6l1.7 2h8.5a1.6 1.6 0 0 1 1.6 1.6v7.8a1.6 1.6 0 0 1-1.6 1.6H5.1a1.6 1.6 0 0 1-1.6-1.6z" />
+        </svg>
+        <svg
+          v-else
+          class="glyph"
+          width="13"
+          height="13"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+        >
+          <path d="M6.5 3.5h7l4.5 4.5v12.5h-11.5z" stroke-linejoin="round" />
+          <path d="M13.5 3.5V8h4.5" stroke-linejoin="round" />
+        </svg>
+        <span class="row-name">{{ row.node.name }}</span>
+        <span v-if="row.hint" class="row-hint">{{ row.hint }}</span>
+        <span v-else-if="!row.node.dir" class="row-size">{{ formatSize(row.node.entry?.size ?? 0) }}</span>
       </button>
-      <p v-if="!filtered.length" class="empty">没有文件</p>
+      <p v-if="!rows.length" class="empty">{{ query.trim() ? '没有匹配' : '没有文件' }}</p>
     </div>
-
-    <button class="foot" type="button" @click="ui.settingsOpen = true">
-      <span class="folder">{{ folderLabel }}</span>
-      <span class="count">{{ workspace.files.length }}</span>
-    </button>
 
     <Teleport to="body">
       <div v-if="menu" class="ctx" :style="{ left: `${menu.x}px`, top: `${menu.y}px` }" @mousedown.stop>
@@ -231,10 +322,10 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
 .row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
-  height: 32px;
-  padding: 0 9px;
+  height: 30px;
+  padding: 0 9px 0 0;
   border: 1px solid transparent;
   border-radius: 7px;
   background: transparent;
@@ -259,8 +350,43 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
   font-weight: 600;
 }
 
+.row.dir {
+  color: var(--fr-muted);
+}
+
+.row.dir:hover {
+  color: var(--fr-text);
+}
+
+.chev {
+  display: inline-grid;
+  place-items: center;
+  width: 9px;
+  flex: 0 0 auto;
+  color: var(--fr-faint);
+  transition: transform .13s;
+}
+
+.chev.open {
+  transform: rotate(90deg);
+}
+
+.glyph {
+  flex: 0 0 auto;
+  color: var(--fr-faint);
+}
+
+.glyph.folder {
+  color: var(--fr-primary);
+}
+
+.row.on .glyph.folder,
+.row.on .glyph {
+  color: var(--fr-primary-dark);
+}
+
 .row-name {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -268,10 +394,24 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
 }
 
 .row-size {
+  margin-left: auto;
   flex: 0 0 auto;
+  padding-left: 6px;
   color: var(--fr-faint);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
+}
+
+.row-hint {
+  margin-left: auto;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-left: 8px;
+  color: var(--fr-faint);
+  font-size: 11px;
 }
 
 .empty {
@@ -279,38 +419,6 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
   color: var(--fr-faint);
   font-size: 12.5px;
   text-align: center;
-}
-
-.foot {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 38px;
-  padding: 0 12px;
-  border: 0;
-  border-top: 1px solid var(--fr-border);
-  background: var(--fr-surface-alt);
-  color: var(--fr-muted);
-  font-size: 11.5px;
-  cursor: pointer;
-  text-align: left;
-}
-
-.foot:hover {
-  color: var(--fr-primary);
-}
-
-.folder {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.count {
-  flex: 0 0 auto;
-  font-variant-numeric: tabular-nums;
 }
 
 .ctx {

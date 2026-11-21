@@ -14,20 +14,12 @@ export function ChooseSavePath(arg1) {
   return window['go']['main']['App']['ChooseSavePath'](arg1);
 }
 
-export function ChooseTextFile() {
-  return window['go']['main']['App']['ChooseTextFile']();
-}
-
 export function ClipboardText() {
   return window['go']['main']['App']['ClipboardText']();
 }
 
 export function ComputeFormula(arg1) {
   return window['go']['main']['App']['ComputeFormula'](arg1);
-}
-
-export function CreateFile(arg1, arg2) {
-  return window['go']['main']['App']['CreateFile'](arg1, arg2);
 }
 
 export function DeleteFile(arg1) {

@@ -23,7 +23,23 @@ const samples: Record<string, string> = {
     '1 2 3 4 5 6 7 8 9 10',
   Solstice示例:
     'sum 1 2 3 4 5\\\nsort from f1\\\nsplit from f1 by 5',
+  十月汇总:
+    '18.2 17.6 16.4 15.1 14.9 13.2 12.8 12.1',
+  九月汇总:
+    '21.4 20.8 19.6 18.3 17.5 16.9',
+  旧版草稿:
+    '1 2 3 4 5 6',
 }
+
+const layout: { name: string; dirs: string[] }[] = [
+  { name: '气温记录', dirs: [] },
+  { name: '矩阵', dirs: [] },
+  { name: '数列', dirs: [] },
+  { name: 'Solstice示例', dirs: [] },
+  { name: '十月汇总', dirs: ['数据', '2026'] },
+  { name: '九月汇总', dirs: ['数据', '2026'] },
+  { name: '旧版草稿', dirs: ['归档'] },
+]
 
 const state: {
   files: FileEntry[]
@@ -49,10 +65,10 @@ const state: {
 
 function init() {
   if (state.files.length) return
-  state.files = Object.keys(samples).map((name, i) => ({
-    name,
-    path: `${folder}\\${name}.txt`,
-    size: samples[name].length + 8,
+  state.files = layout.map((item, i) => ({
+    name: item.name,
+    path: [folder, ...item.dirs, `${item.name}.txt`].join('\\'),
+    size: samples[item.name].length + 8,
     created: '2026-11-18 09:2' + i + ':14',
     modified: '2026-11-20 1' + i + ':05:32',
   }))
@@ -121,14 +137,14 @@ export const mock = {
   },
   renameFile(path: string, name: string): DocPayload {
     const entry = state.files.find(f => f.path === path)
-    if (entry) {
-      const old = entry.name
-      entry.name = name
-      entry.path = `${folder}\\${name}.txt`
-      samples[name] = samples[old] ?? ''
-      delete samples[old]
-    }
-    return docOf(`${folder}\\${name}.txt`)
+    if (!entry) return docOf(path)
+    const dir = path.slice(0, path.lastIndexOf('\\'))
+    const old = entry.name
+    entry.name = name
+    entry.path = `${dir}\\${name}.txt`
+    samples[name] = samples[old] ?? ''
+    delete samples[old]
+    return docOf(entry.path)
   },
   deleteFile(path: string): void {
     state.files = state.files.filter(f => f.path !== path)

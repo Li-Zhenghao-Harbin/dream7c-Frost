@@ -9,13 +9,9 @@ export function ChooseFolder():Promise<string>;
 
 export function ChooseSavePath(arg1:string):Promise<string>;
 
-export function ChooseTextFile():Promise<model.Document>;
-
 export function ClipboardText():Promise<string>;
 
 export function ComputeFormula(arg1:main.FormulaRequest):Promise<model.ComputeResult>;
-
-export function CreateFile(arg1:string,arg2:string):Promise<model.Document>;
 
 export function DeleteFile(arg1:string):Promise<void>;
 

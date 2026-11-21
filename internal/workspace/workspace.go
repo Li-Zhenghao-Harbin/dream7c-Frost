@@ -3,6 +3,7 @@ package workspace
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -17,45 +18,97 @@ import (
 // Ext 是工作目录唯一认的扩展名。
 const Ext = ".txt"
 
+// 目录扫描上限：侧栏是给人看的，太深或太多的目录只展示前一部分。
+const (
+	MaxDepth = 8
+	MaxFiles = 5000
+)
+
 var reservedNames = map[string]struct{}{
 	"con": {}, "prn": {}, "aux": {}, "nul": {},
 	"com1": {}, "com2": {}, "com3": {}, "com4": {}, "com5": {}, "com6": {}, "com7": {}, "com8": {}, "com9": {},
 	"lpt1": {}, "lpt2": {}, "lpt3": {}, "lpt4": {}, "lpt5": {}, "lpt6": {}, "lpt7": {}, "lpt8": {}, "lpt9": {},
 }
 
-// List 返回目录第一层的 .txt 文件，按名称忽略大小写升序。
+// List 返回工作目录及其子目录里的 .txt 文件，按相对路径升序。
+// 只收录 .txt，隐藏目录与非文本文件整枝跳过；目录层级本身由前端按路径还原。
 func List(folder string) ([]model.FileEntry, error) {
-	entries, err := os.ReadDir(folder)
+	root := filepath.Clean(folder)
+	info, err := os.Stat(root)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, fmt.Errorf("工作目录不存在: %s", folder)
 		}
 		return nil, fmt.Errorf("无法读取工作目录: %w", err)
 	}
+	if !info.IsDir() {
+		return nil, fmt.Errorf("工作目录不是文件夹: %s", folder)
+	}
 
-	files := make([]model.FileEntry, 0, len(entries))
-	for _, entry := range entries {
-		if entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
-			continue
+	files := make([]model.FileEntry, 0, 64)
+	walkErr := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			if path == root {
+				return err
+			}
+			return nil // 单个子目录读不了就跳过，不打断整棵树
+		}
+		if path == root {
+			return nil
+		}
+		if strings.HasPrefix(entry.Name(), ".") {
+			if entry.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if entry.IsDir() {
+			if relativeDepth(root, path) >= MaxDepth {
+				return fs.SkipDir
+			}
+			return nil
 		}
 		if !strings.EqualFold(filepath.Ext(entry.Name()), Ext) {
-			continue
+			return nil
 		}
-		info, err := entry.Info()
-		if err != nil {
-			continue
+		fileInfo, infoErr := entry.Info()
+		if infoErr != nil {
+			return nil
 		}
-		files = append(files, toEntry(info, folder))
+		files = append(files, toEntry(fileInfo, filepath.Dir(path)))
+		if len(files) >= MaxFiles {
+			return fs.SkipAll
+		}
+		return nil
+	})
+	if walkErr != nil {
+		return nil, fmt.Errorf("无法读取工作目录: %w", walkErr)
 	}
 
 	sort.Slice(files, func(i, j int) bool {
-		a, b := strings.ToLower(files[i].Name), strings.ToLower(files[j].Name)
+		a, b := relativeKey(root, files[i].Path), relativeKey(root, files[j].Path)
 		if a == b {
-			return files[i].Name < files[j].Name
+			return files[i].Path < files[j].Path
 		}
 		return a < b
 	})
 	return files, nil
+}
+
+func relativeDepth(root, path string) int {
+	rel, err := filepath.Rel(root, path)
+	if err != nil || rel == "." || rel == "" {
+		return 0
+	}
+	return len(strings.Split(rel, string(filepath.Separator)))
+}
+
+func relativeKey(root, path string) string {
+	rel, err := filepath.Rel(root, path)
+	if err != nil {
+		return strings.ToLower(path)
+	}
+	return strings.ToLower(rel)
 }
 
 // SanitizeName 把用户输入变成合法主名（不含扩展名）。
@@ -103,7 +156,7 @@ func Create(folder, rawName, content string) (model.Document, error) {
 	return Read(path)
 }
 
-// Import 把外部 .txt 的内容复制进工作目录，沿用源文件名。
+// Import 把外部 .txt 的内容复制进工作目录，沿用源文件名；重名时追加序号。
 func Import(folder, srcPath string) (model.Document, error) {
 	if !strings.EqualFold(filepath.Ext(srcPath), Ext) {
 		return model.Document{}, fmt.Errorf("只能导入 .txt 文件")
@@ -113,7 +166,14 @@ func Import(folder, srcPath string) (model.Document, error) {
 		return model.Document{}, err
 	}
 	base := strings.TrimSuffix(filepath.Base(srcPath), filepath.Ext(srcPath))
-	return Create(folder, base, content)
+	candidate := base
+	for i := 2; i <= 1000; i++ {
+		if _, statErr := os.Stat(PathFor(folder, candidate)); os.IsNotExist(statErr) {
+			break
+		}
+		candidate = fmt.Sprintf("%s (%d)", base, i)
+	}
+	return Create(folder, candidate, content)
 }
 
 // Rename 只改主名；目标已存在时失败。

@@ -23,7 +23,6 @@ const dialogOpen = computed(
   () =>
     ui.settingsOpen ||
     ui.aboutOpen ||
-    ui.addOpen ||
     Boolean(ui.renameTarget) ||
     Boolean(ui.generateKind) ||
     ui.sampleOpen ||

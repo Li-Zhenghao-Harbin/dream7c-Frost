@@ -406,29 +406,14 @@ export const useWorkspace = defineStore('workspace', () => {
 
   // ------------------------------------------------------------ 文件操作
 
-  async function createFile(name: string, content: string): Promise<void> {
-    try {
-      const payload = await api.createFile(name, content)
-      mountDoc(active.value, payload, false)
-      attach(active.value)
-      log(`新建 ${payload.name}.txt`)
-      await refreshFiles()
-      ui().addOpen = false
-      scheduleStats()
-    } catch (error) {
-      fail(error)
-    }
-  }
-
   async function importFile(): Promise<void> {
     try {
       const payload = await api.pickImportFile()
-      if (!payload) return
+      if (!payload || !payload.path) return
       mountDoc(active.value, payload, false)
       attach(active.value)
       log(`导入 ${payload.name}.txt`)
       await refreshFiles()
-      ui().addOpen = false
       scheduleStats()
     } catch (error) {
       fail(error)
@@ -951,7 +936,6 @@ export const useWorkspace = defineStore('workspace', () => {
     save,
     saveAs,
     saveAll,
-    createFile,
     importFile,
     renameFile,
     deleteFile,

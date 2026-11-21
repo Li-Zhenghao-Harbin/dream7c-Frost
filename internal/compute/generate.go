@@ -92,20 +92,25 @@ func generateNumbers(req GenerateRequest) (Generated, error) {
 	return Generated{Kind: "list", List: out}, nil
 }
 
+// maxCharSpan 限制随机字符的可选范围，避免一个跨半个 Unicode 的区间。
+const maxCharSpan = 65536
+
 func generateLetters(req GenerateRequest) (Generated, error) {
 	lo, hi := []rune(req.Min), []rune(req.Max)
 	if len(lo) != 1 || len(hi) != 1 {
 		return Generated{}, errors.New("起止字符必须是单个字符")
 	}
 	start, end := lo[0], hi[0]
-	if (unicode.IsLower(start) != unicode.IsLower(end)) || (unicode.IsUpper(start) != unicode.IsUpper(end)) {
-		return Generated{}, errors.New("起止字符必须同为小写或同为大写")
-	}
-	if !unicode.IsLetter(start) || !unicode.IsLetter(end) {
-		return Generated{}, errors.New("起止字符必须是字母")
+	for _, r := range []rune{start, end} {
+		if unicode.IsSpace(r) || !unicode.IsPrint(r) {
+			return Generated{}, errors.New("起止字符必须是可见字符")
+		}
 	}
 	if start > end {
 		return Generated{}, errors.New("起始字符不能大于终止字符")
+	}
+	if end-start > maxCharSpan {
+		return Generated{}, fmt.Errorf("起止字符范围不能超过 %d 个字符", maxCharSpan)
 	}
 	if req.Count <= 0 || req.Count > maxGeneratedItems {
 		return Generated{}, fmt.Errorf("个数必须在 1 到 %d 之间", maxGeneratedItems)
@@ -116,7 +121,7 @@ func generateLetters(req GenerateRequest) (Generated, error) {
 	for i := range out {
 		out[i] = decimal.NewFromInt(int64(start) + rand.Int64N(span))
 	}
-	// 字母用文本形式输出更直观，这里把码点交给上层转字符。
+	// 字符按码点回传，由上层拼成文本。
 	return Generated{Kind: "letters", List: out}, nil
 }
 

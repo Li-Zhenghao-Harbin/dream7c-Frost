@@ -27,8 +27,6 @@ function setLayout(next: Layout): void {
 <template>
   <footer class="status">
     <span class="path" :title="workspace.settings.folderPath">{{ workspace.settings.folderPath || '未设置目录' }}</span>
-    <span class="sep" />
-    <span>{{ workspace.files.length }} 个文件</span>
     <span class="spacer" />
     <template v-if="doc.name">
       <span>行 {{ workspace.caret.line }} 列 {{ workspace.caret.col }}</span>

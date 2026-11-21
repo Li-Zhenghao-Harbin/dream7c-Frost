@@ -105,7 +105,7 @@ const formulaGroups: { label: string; items: { label: string; op: string }[] }[]
     <template v-else-if="ui.ribbon === 'data'">
       <RibbonGroup label="生成">
         <RibbonButton label="随机数" @click="ui.generateKind = 'number'" />
-        <RibbonButton label="随机字母" @click="ui.generateKind = 'letter'" />
+        <RibbonButton label="随机字符" @click="ui.generateKind = 'letter'" />
         <RibbonButton label="字符串" @click="ui.generateKind = 'string'" />
         <RibbonButton label="等差数列" @click="ui.generateKind = 'arithmetic'" />
         <RibbonButton label="等比数列" @click="ui.generateKind = 'geometric'" />

@@ -4,7 +4,6 @@ import type { FileEntry } from '../types'
 
 export type RibbonTab = 'edit' | 'formula' | 'data' | 'code'
 export type FindMode = 'find' | 'replace'
-export type AddTab = 'new' | 'import'
 
 export const useUi = defineStore('ui', () => {
   const ribbon = ref<RibbonTab>('edit')
@@ -28,8 +27,6 @@ export const useUi = defineStore('ui', () => {
 
   const settingsOpen = ref(false)
   const aboutOpen = ref(false)
-  const addOpen = ref(false)
-  const addTab = ref<AddTab>('new')
   const renameTarget = ref<FileEntry | null>(null)
   const generateKind = ref<string | null>(null)
   const sampleOpen = ref(false)
@@ -41,15 +38,9 @@ export const useUi = defineStore('ui', () => {
     findOpen.value = true
   }
 
-  function openAdd(tab: AddTab = 'new'): void {
-    addTab.value = tab
-    addOpen.value = true
-  }
-
   function closeAll(): void {
     settingsOpen.value = false
     aboutOpen.value = false
-    addOpen.value = false
     renameTarget.value = null
     generateKind.value = null
     sampleOpen.value = false
@@ -75,15 +66,12 @@ export const useUi = defineStore('ui', () => {
     findBackwards,
     settingsOpen,
     aboutOpen,
-    addOpen,
-    addTab,
     renameTarget,
     generateKind,
     sampleOpen,
     helpOpen,
     closeGuardOpen,
     openFind,
-    openAdd,
     closeAll,
   }
 })

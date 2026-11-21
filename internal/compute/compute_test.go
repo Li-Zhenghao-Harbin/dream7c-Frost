@@ -219,6 +219,19 @@ func TestGenerateValidation(t *testing.T) {
 			t.Fatalf("字母越界: %s", l)
 		}
 	}
+	// 改叫「随机字符」后，数字与符号区间也要能用。
+	digits, err := Generate(GenerateRequest{Kind: "letter", Min: "0", Max: "9", Count: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range digits.List {
+		if d.IntPart() < '0' || d.IntPart() > '9' {
+			t.Fatalf("字符越界: %s", d)
+		}
+	}
+	if _, err := Generate(GenerateRequest{Kind: "letter", Min: " ", Max: "~", Count: 3}); err == nil {
+		t.Fatal("空白字符应报错")
+	}
 }
 
 func TestSampleWithoutReplacement(t *testing.T) {

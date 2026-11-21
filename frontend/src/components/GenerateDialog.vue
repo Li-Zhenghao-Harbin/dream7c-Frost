@@ -13,7 +13,7 @@ const kind = ui.generateKind ?? 'number'
 
 const titles: Record<string, string> = {
   number: '随机数',
-  letter: '随机字母',
+  letter: '随机字符',
   string: '字符串',
   arithmetic: '等差数列',
   geometric: '等比数列',

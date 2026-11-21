@@ -104,11 +104,6 @@ func (a *App) WriteFile(path, content, encoding string) (model.Document, error) 
 	return workspace.Write(path, content, encoding)
 }
 
-// CreateFile 在工作目录新建文件。
-func (a *App) CreateFile(name, content string) (model.Document, error) {
-	return workspace.Create(a.settings().FolderPath, name, content)
-}
-
 // PickImportFile 选一个外部 .txt 并复制进工作目录。
 func (a *App) PickImportFile() (model.Document, error) {
 	path, err := wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
@@ -120,22 +115,6 @@ func (a *App) PickImportFile() (model.Document, error) {
 		return model.Document{}, err
 	}
 	return workspace.Import(a.settings().FolderPath, path)
-}
-
-// ChooseTextFile 选一个外部 .txt 并只读入内存，由「添加文件」对话框决定是否落盘。
-func (a *App) ChooseTextFile() (model.Document, error) {
-	path, err := wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
-		Title:            "选择文本文件",
-		DefaultDirectory: a.settings().FolderPath,
-		Filters:          []wailsruntime.FileFilter{{DisplayName: "文本文档 (*.txt)", Pattern: "*.txt"}},
-	})
-	if err != nil || path == "" {
-		return model.Document{}, err
-	}
-	if !workspace.IsTextFile(path) {
-		return model.Document{}, errors.New("只能选择 .txt 文件")
-	}
-	return workspace.Read(path)
 }
 
 // RenameFile 改名。
