@@ -86,6 +86,12 @@ func (a *App) ListFiles() ([]model.FileEntry, error) {
 	return workspace.List(a.settings().FolderPath)
 }
 
+// CreateTextFile 在指定目录（默认工作目录）直接建一个空 .txt，重名自动编号。
+func (a *App) CreateTextFile(dir, content string) (model.Document, error) {
+	folder := workspace.ResolveFolder(a.settings().FolderPath, dir)
+	return workspace.CreateNumbered(folder, "新建文件", content)
+}
+
 // ReadFile 读取一个 .txt。
 func (a *App) ReadFile(path string) (model.Document, error) {
 	if !workspace.IsTextFile(path) {

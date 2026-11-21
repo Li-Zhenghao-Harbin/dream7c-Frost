@@ -112,7 +112,7 @@ async function submit(): Promise<void> {
       <label class="fr-switch line">
         <input v-model="draft.keepNewDocContent" type="checkbox" />
         <span class="track" />
-        新建临时文件时继承内容
+        新建文件时继承内容
       </label>
       <label class="fr-switch line">
         <input v-model="draft.keepPairDocContent" type="checkbox" />

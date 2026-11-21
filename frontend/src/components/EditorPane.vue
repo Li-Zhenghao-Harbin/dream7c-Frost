@@ -42,7 +42,7 @@ function focus(): void {
   <section class="pane" :class="{ focused: workspace.layout !== 'single' && workspace.active === pane }" @mousedown="focus">
     <div v-if="!doc.name" class="empty">
       <p>选择一个文件</p>
-      <button class="fr-btn" type="button" @click.stop="workspace.createTemp(pane)">新建</button>
+      <button class="fr-btn" type="button" @click.stop="workspace.createNewFile(pane)">新建</button>
     </div>
 
     <textarea

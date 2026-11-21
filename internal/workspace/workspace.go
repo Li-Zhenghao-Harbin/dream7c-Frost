@@ -156,6 +156,41 @@ func Create(folder, rawName, content string) (model.Document, error) {
 	return Read(path)
 }
 
+// ResolveFolder 把前端传来的目录收敛到工作目录内：空值、越界、已消失都回落到工作目录。
+func ResolveFolder(root, dir string) string {
+	base := filepath.Clean(root)
+	target := strings.TrimSpace(dir)
+	if target == "" {
+		return base
+	}
+	target = filepath.Clean(target)
+	rel, err := filepath.Rel(base, target)
+	if err != nil || rel == ".." || filepath.IsAbs(rel) || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return base
+	}
+	info, statErr := os.Stat(target)
+	if statErr != nil || !info.IsDir() {
+		return base
+	}
+	return target
+}
+
+// CreateNumbered 新建文件，重名时依次追加「 (2)」「 (3)」。
+func CreateNumbered(folder, rawBase, content string) (model.Document, error) {
+	base, err := SanitizeName(rawBase)
+	if err != nil {
+		return model.Document{}, err
+	}
+	candidate := base
+	for i := 2; i <= 1000; i++ {
+		if _, statErr := os.Stat(PathFor(folder, candidate)); os.IsNotExist(statErr) {
+			break
+		}
+		candidate = fmt.Sprintf("%s (%d)", base, i)
+	}
+	return Create(folder, candidate, content)
+}
+
 // Import 把外部 .txt 的内容复制进工作目录，沿用源文件名；重名时追加序号。
 func Import(folder, srcPath string) (model.Document, error) {
 	if !strings.EqualFold(filepath.Ext(srcPath), Ext) {

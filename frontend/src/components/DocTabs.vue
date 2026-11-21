@@ -65,9 +65,6 @@ watch(
       </button>
       <span v-if="!workspace.docs.length" class="hint">未打开文档</span>
     </div>
-
-    <span class="spacer" />
-    <span v-if="workspace.activeDoc.name" class="encoding">{{ workspace.activeDoc.encoding || '—' }}</span>
   </div>
 </template>
 
@@ -87,6 +84,7 @@ watch(
   display: flex;
   align-items: center;
   gap: 3px;
+  flex: 1 1 auto;
   min-width: 0;
   overflow-x: auto;
   overflow-y: hidden;
@@ -169,15 +167,5 @@ watch(
   padding-left: 2px;
   color: var(--fr-faint);
   font-size: 12.5px;
-}
-
-.spacer {
-  flex: 1;
-}
-
-.encoding {
-  color: var(--fr-faint);
-  font-size: 11px;
-  flex: 0 0 auto;
 }
 </style>

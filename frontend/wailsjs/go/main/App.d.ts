@@ -13,6 +13,8 @@ export function ClipboardText():Promise<string>;
 
 export function ComputeFormula(arg1:main.FormulaRequest):Promise<model.ComputeResult>;
 
+export function CreateTextFile(arg1:string,arg2:string):Promise<model.Document>;
+
 export function DeleteFile(arg1:string):Promise<void>;
 
 export function DuplicateFile(arg1:string):Promise<model.Document>;

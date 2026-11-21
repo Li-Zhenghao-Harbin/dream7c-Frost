@@ -157,6 +157,46 @@ func TestListWalksSubdirectories(t *testing.T) {
 	}
 }
 
+func TestResolveFolderFallsBackToRoot(t *testing.T) {
+	root := t.TempDir()
+	sub := filepath.Join(root, "数据")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(root, "a.txt")
+	os.WriteFile(file, []byte("1"), 0o644)
+
+	if got := ResolveFolder(root, sub); got != sub {
+		t.Fatalf("子目录应保留: %q", got)
+	}
+	for _, bad := range []string{"", filepath.Dir(root), file} {
+		if got := ResolveFolder(root, bad); got != filepath.Clean(root) {
+			t.Fatalf("ResolveFolder(%q) = %q，应回落到工作目录", bad, got)
+		}
+	}
+}
+
+func TestCreateNumberedAvoidsConflict(t *testing.T) {
+	dir := t.TempDir()
+	first, err := CreateNumbered(dir, "新建文件", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Name != "新建文件" {
+		t.Fatalf("首个文件名 = %q", first.Name)
+	}
+	second, err := CreateNumbered(dir, "新建文件", "1 2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Name != "新建文件 (2)" || second.Content != "1 2" {
+		t.Fatalf("重名新建结果 %+v", second)
+	}
+	if second.Size != 3 {
+		t.Fatalf("大小 = %d", second.Size)
+	}
+}
+
 func TestImportRenamesOnConflict(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(t.TempDir(), "数据.txt")

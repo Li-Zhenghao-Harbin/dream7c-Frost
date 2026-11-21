@@ -319,14 +319,24 @@ export const useWorkspace = defineStore('workspace', () => {
     }
   }
 
-  function createTemp(pane?: number): void {
+  /** 新建文件落盘到「文件栏里选中的目录」；没选就放工作目录根。 */
+  function newFileDir(): string {
+    return ui().selectedDir || settings.value.folderPath
+  }
+
+  async function createNewFile(pane?: number): Promise<void> {
     const target = pane ?? active.value
     const keep = settings.value.keepNewDocContent && paneIndex.value[target] >= 0 ? docAt(target).content : ''
-    const doc = mountTemp(target, keep)
-    doc.dirty = true
-    attach(target)
-    log('新建临时文件')
-    scheduleStats()
+    try {
+      const payload = await api.createTextFile(newFileDir(), keep)
+      mountDoc(target, payload, false)
+      attach(target)
+      log(`新建 ${payload.name}.txt`)
+      await refreshFiles()
+      scheduleStats()
+    } catch (error) {
+      fail(error)
+    }
   }
 
   // ------------------------------------------------------------ 保存
@@ -823,17 +833,6 @@ export const useWorkspace = defineStore('workspace', () => {
     }
   }
 
-  function copyOutputToDoc(): void {
-    if (!output.value.text) return
-    const pane = active.value
-    const doc = paneIndex.value[pane] >= 0 ? docAt(pane) : mountTemp(pane, '')
-    doc.content = output.value.text
-    doc.dirty = true
-    pushHistory(pane, true)
-    scheduleStats()
-    log('输出已写入当前文档')
-  }
-
   async function copyOutput(): Promise<void> {
     if (!output.value.text) return
     await api.setClipboardText(output.value.text)
@@ -928,7 +927,7 @@ export const useWorkspace = defineStore('workspace', () => {
     bootstrap,
     refreshFiles,
     openFile,
-    createTemp,
+    createNewFile,
     closeDoc,
     closeActiveDoc,
     activateDoc,
@@ -959,7 +958,6 @@ export const useWorkspace = defineStore('workspace', () => {
     sample,
     transform,
     runScript,
-    copyOutputToDoc,
     copyOutput,
     clearOutput,
     clearLog,

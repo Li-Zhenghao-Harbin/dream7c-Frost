@@ -15,6 +15,8 @@ export const useUi = defineStore('ui', () => {
   const splitRatio = ref(50)
 
   const selected = ref<FileEntry | null>(null)
+  /** 文件栏里鼠标当前指向的目录，新建文件落在它下面。 */
+  const selectedDir = ref('')
   const readonly = ref(false)
   const propsOpen = ref(false)
 
@@ -52,6 +54,7 @@ export const useUi = defineStore('ui', () => {
     sidebar,
     sidebarWidth,
     selected,
+    selectedDir,
     readonly,
     propsOpen,
     outputOpen,

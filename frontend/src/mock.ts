@@ -106,12 +106,29 @@ function ok(label: string, text: string, kind: ComputeResult['kind'] = 'number')
   return { ok: true, label, kind, text, values: text.split(' '), detail: '' }
 }
 
+function addFile(dir: string, base: string, content: string): DocPayload {
+  let name = base
+  let path = `${dir}\\${name}.txt`
+  for (let i = 2; state.files.some(f => f.path.toLowerCase() === path.toLowerCase()); i += 1) {
+    name = `${base} (${i})`
+    path = `${dir}\\${name}.txt`
+  }
+  samples[name] = content
+  state.files.push({ name, path, size: content.length, created: '2026-11-21 06:30:00', modified: '2026-11-21 06:30:00' })
+  return docOf(path)
+}
+
+function dirOf(path: string): string {
+  const cut = path.lastIndexOf('\\')
+  return cut > 0 ? path.slice(0, cut) : folder
+}
+
 export const mock = {
   getBootstrap(): Bootstrap {
     return { version: '4.0.0', settings: state.settings, fonts: ['微软雅黑', '宋体', '等线', 'Consolas'], files: state.files, warning: '' }
   },
   listFiles(): FileEntry[] {
-    return state.files
+    return [...state.files]
   },
   readFile(path: string): DocPayload {
     return docOf(path)
@@ -126,11 +143,8 @@ export const mock = {
     samples[name] = content
     return { ...docOf(path), content, encoding }
   },
-  createFile(name: string, content: string): DocPayload {
-    const path = `${folder}\\${name}.txt`
-    samples[name] = content
-    state.files.push({ name, path, size: content.length, created: '2026-11-21 06:30:00', modified: '2026-11-21 06:30:00' })
-    return docOf(path)
+  createTextFile(dir: string, content: string): DocPayload {
+    return addFile(dir || folder, '新建文件', content)
   },
   pickImportFile(): DocPayload | null {
     return null
@@ -151,8 +165,7 @@ export const mock = {
   },
   duplicateFile(path: string): DocPayload {
     const src = state.files.find(f => f.path === path)
-    const name = `${src?.name ?? '文件'} - 副本`
-    return mock.createFile(name, samples[src?.name ?? ''] ?? '')
+    return addFile(dirOf(path), `${src?.name ?? '文件'} - 副本`, samples[src?.name ?? ''] ?? '')
   },
   chooseFolder(): string {
     return folder
@@ -161,8 +174,15 @@ export const mock = {
     return `${folder}\\${name}.txt`
   },
   saveAs(path: string, content: string, encoding: string): DocPayload {
+    const existing = state.files.find(f => f.path.toLowerCase() === path.toLowerCase())
+    if (existing) {
+      samples[existing.name] = content
+      existing.size = content.length
+      existing.modified = '2026-11-21 06:31:00'
+      return { ...docOf(existing.path), content, encoding }
+    }
     const name = path.replace(/^.*\\/, '').replace(/\.txt$/i, '')
-    return mock.createFile(name, content)
+    return addFile(dirOf(path), name, content)
   },
   saveSettings(next: Settings): Settings {
     state.settings = { ...next }

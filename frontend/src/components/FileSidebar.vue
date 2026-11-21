@@ -24,10 +24,9 @@ const rows = computed<TreeRow[]>(() =>
 
 const currentPath = computed(() => workspace.activeDoc.path)
 
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+function dirOf(filePath: string): string {
+  const cut = Math.max(filePath.lastIndexOf('\\'), filePath.lastIndexOf('/'))
+  return cut > 0 ? filePath.slice(0, cut) : ''
 }
 
 function isOpen(row: TreeRow): boolean {
@@ -43,11 +42,13 @@ function toggle(path: string): void {
 
 function pick(entry: FileEntry): void {
   ui.selected = entry
+  ui.selectedDir = dirOf(entry.path)
   void workspace.openFile(entry.path)
 }
 
 function focusRow(row: TreeRow): void {
   focused.value = row.node.path
+  ui.selectedDir = row.node.dir ? row.node.path : dirOf(row.node.path)
   if (row.node.entry) ui.selected = row.node.entry
 }
 
@@ -62,10 +63,26 @@ function activate(row: TreeRow): void {
 
 function openMenu(event: MouseEvent, entry: FileEntry): void {
   ui.selected = entry
+  ui.selectedDir = dirOf(entry.path)
   focused.value = entry.path
   const x = Math.min(event.clientX, window.innerWidth - 190)
   const y = Math.min(event.clientY, window.innerHeight - 330)
   menu.value = { entry, x, y }
+}
+
+/** 新建文件前把目标目录的整条路径展开，免得文件落在折叠的目录里看不见。 */
+function createHere(): void {
+  const target = ui.selectedDir.toLowerCase()
+  if (target) {
+    const next = new Set<string>()
+    for (const path of collapsed.value) {
+      const lower = path.toLowerCase()
+      if (lower === target || target.startsWith(`${lower}\\`) || target.startsWith(`${lower}/`)) continue
+      next.add(path)
+    }
+    collapsed.value = next
+  }
+  void workspace.createNewFile()
 }
 
 function closeMenu(): void {
@@ -184,7 +201,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
         @keydown.enter.prevent="activateFocused()"
         @keydown.esc="query = ''"
       />
-      <button class="fr-icon-btn tiny" type="button" title="新建临时文件" @click="workspace.createTemp()">
+      <button class="fr-icon-btn tiny" type="button" title="新建文件" @click="createHere()">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
           <path d="M12 5v14M5 12h14" stroke-linecap="round" />
         </svg>
@@ -249,7 +266,6 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
         </svg>
         <span class="row-name">{{ row.node.name }}</span>
         <span v-if="row.hint" class="row-hint">{{ row.hint }}</span>
-        <span v-else-if="!row.node.dir" class="row-size">{{ formatSize(row.node.entry?.size ?? 0) }}</span>
       </button>
       <p v-if="!rows.length" class="empty">{{ query.trim() ? '没有匹配' : '没有文件' }}</p>
     </div>
@@ -391,15 +407,6 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.row-size {
-  margin-left: auto;
-  flex: 0 0 auto;
-  padding-left: 6px;
-  color: var(--fr-faint);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
 }
 
 .row-hint {

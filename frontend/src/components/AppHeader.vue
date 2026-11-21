@@ -41,6 +41,51 @@ function toggleFind(): void {
     </nav>
 
     <div class="actions">
+      <div class="views" role="group" aria-label="面板开关">
+        <button
+          class="fr-icon-btn view-btn"
+          :class="{ on: ui.sidebar }"
+          type="button"
+          title="文本栏"
+          :aria-pressed="ui.sidebar"
+          @click="ui.sidebar = !ui.sidebar"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+            <path class="band" d="M6.2 4.4h2.9v15.2H6.2a2.9 2.9 0 0 1-2.9-2.9V7.3a2.9 2.9 0 0 1 2.9-2.9z" fill="currentColor" stroke="none" />
+            <rect x="3.3" y="4.4" width="17.4" height="15.2" rx="2.9" />
+            <path d="M9.1 4.4v15.2" />
+          </svg>
+        </button>
+        <button
+          class="fr-icon-btn view-btn"
+          :class="{ on: ui.outputOpen }"
+          type="button"
+          title="输出面板"
+          :aria-pressed="ui.outputOpen"
+          @click="ui.outputOpen = !ui.outputOpen"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+            <path class="band" d="M3.3 15.6h17.4v1.1a2.9 2.9 0 0 1-2.9 2.9H6.2a2.9 2.9 0 0 1-2.9-2.9z" fill="currentColor" stroke="none" />
+            <rect x="3.3" y="4.4" width="17.4" height="15.2" rx="2.9" />
+            <path d="M3.3 15.6h17.4" />
+          </svg>
+        </button>
+        <button
+          class="fr-icon-btn view-btn"
+          :class="{ on: ui.solsticeOpen }"
+          type="button"
+          title="Solstice 面板"
+          :aria-pressed="ui.solsticeOpen"
+          @click="ui.solsticeOpen = !ui.solsticeOpen"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+            <path class="band" d="M15.1 4.4h2.9a2.9 2.9 0 0 1 2.9 2.9v9.4a2.9 2.9 0 0 1-2.9 2.9h-2.9z" fill="currentColor" stroke="none" />
+            <rect x="3.3" y="4.4" width="17.4" height="15.2" rx="2.9" />
+            <path d="M15.1 4.4v15.2" />
+          </svg>
+        </button>
+      </div>
+
       <div class="find-wrap">
         <button class="fr-icon-btn" :class="{ on: ui.findOpen }" type="button" title="查找与替换 (Ctrl+F)" @click="toggleFind">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
@@ -119,6 +164,25 @@ function toggleFind(): void {
   align-items: center;
   gap: 4px;
   margin-left: auto;
+}
+
+/* 三个面板开关：关是空框，开是填色块 */
+.views {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 4px;
+  padding-right: 8px;
+  border-right: 1px solid var(--fr-border);
+}
+
+.band {
+  opacity: 0;
+  transition: opacity .13s;
+}
+
+.view-btn.on .band {
+  opacity: 1;
 }
 
 /* 查找面板挂在图标下方，锚点跟着图标走 */

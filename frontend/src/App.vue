@@ -116,7 +116,7 @@ function onKeydown(event: KeyboardEvent): void {
   }
   if (key === 'n') {
     event.preventDefault()
-    workspace.createTemp()
+    void workspace.createNewFile()
     return
   }
   if (key === 'o') {

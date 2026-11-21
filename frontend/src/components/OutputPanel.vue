@@ -19,12 +19,9 @@ function setTab(tab: 'output' | 'log'): void {
     <div class="head">
       <button class="tab" :class="{ on: !isLog }" type="button" @click="setTab('output')">输出</button>
       <button class="tab" :class="{ on: isLog }" type="button" @click="setTab('log')">日志</button>
-      <span class="label" :class="{ bad: output.kind === 'error' }">
-        {{ isLog ? `共 ${workspace.logs.length} 条` : output.label }}
-      </span>
+      <span v-if="isLog" class="label">共 {{ workspace.logs.length }} 条</span>
       <span class="spacer" />
       <button v-if="!isLog" class="fr-btn ghost small" type="button" :disabled="!output.text" @click="workspace.copyOutput()">复制</button>
-      <button v-if="!isLog" class="fr-btn ghost small" type="button" :disabled="!output.text" @click="workspace.copyOutputToDoc()">存入文档</button>
       <button v-if="!isLog" class="fr-btn ghost small" type="button" :disabled="!output.text" @click="workspace.saveOutputAs()">另存为</button>
       <button class="fr-btn ghost small" type="button" @click="isLog ? workspace.clearLog() : workspace.clearOutput()">清空</button>
       <button class="fr-icon-btn small" type="button" title="收起" @click="ui.outputOpen = false">
@@ -96,10 +93,6 @@ function setTab(tab: 'output' | 'log'): void {
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.label.bad {
-  color: var(--fr-danger);
 }
 
 .spacer {
