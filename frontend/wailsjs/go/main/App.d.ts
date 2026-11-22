@@ -13,6 +13,8 @@ export function ClipboardText():Promise<string>;
 
 export function ComputeFormula(arg1:main.FormulaRequest):Promise<model.ComputeResult>;
 
+export function CreateFolder(arg1:string,arg2:string):Promise<string>;
+
 export function CreateTextFile(arg1:string):Promise<model.Document>;
 
 export function DeleteFile(arg1:string):Promise<void>;
@@ -28,6 +30,8 @@ export function GenerateData(arg1:main.GenerateRequest):Promise<model.ComputeRes
 export function GetBootstrap():Promise<model.Bootstrap>;
 
 export function ListFiles():Promise<Array<model.FileEntry>>;
+
+export function ListFolders():Promise<Array<string>>;
 
 export function MoveFile(arg1:string,arg2:string):Promise<model.Document>;
 

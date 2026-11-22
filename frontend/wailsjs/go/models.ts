@@ -162,6 +162,7 @@ export namespace model {
 	    }
 	}
 	export class Settings {
+	    theme: string;
 	    folderPath: string;
 	    fontFamily: string;
 	    fontSize: number;
@@ -178,6 +179,7 @@ export namespace model {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.theme = source["theme"];
 	        this.folderPath = source["folderPath"];
 	        this.fontFamily = source["fontFamily"];
 	        this.fontSize = source["fontSize"];
@@ -194,6 +196,7 @@ export namespace model {
 	    settings: Settings;
 	    fonts: string[];
 	    files: FileEntry[];
+	    folders: string[];
 	    order: Record<string, Array<string>>;
 	    warning: string;
 	
@@ -207,6 +210,7 @@ export namespace model {
 	        this.settings = this.convertValues(source["settings"], Settings);
 	        this.fonts = source["fonts"];
 	        this.files = this.convertValues(source["files"], FileEntry);
+	        this.folders = source["folders"];
 	        this.order = source["order"];
 	        this.warning = source["warning"];
 	    }

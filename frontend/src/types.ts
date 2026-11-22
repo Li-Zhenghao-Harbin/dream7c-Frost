@@ -16,7 +16,10 @@ export interface DocPayload {
   modified: string
 }
 
+export type ThemeName = 'light' | 'dark'
+
 export interface Settings {
+  theme: ThemeName
   folderPath: string
   fontFamily: string
   fontSize: number
@@ -33,6 +36,8 @@ export interface Bootstrap {
   settings: Settings
   fonts: string[]
   files: FileEntry[]
+  /** 工作目录下的全部子目录（绝对路径），用来把空文件夹也画进文件树。 */
+  folders: string[]
   /** 手工拖出来的文件顺序：小写目录 → 文件名列表。 */
   order: Record<string, string[]>
   warning: string

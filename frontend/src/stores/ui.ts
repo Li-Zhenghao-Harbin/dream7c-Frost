@@ -21,6 +21,8 @@ export const useUi = defineStore('ui', () => {
   const selectedDir = ref('')
   const readonly = ref(false)
   const propsOpen = ref(false)
+  /** 设置弹窗里切换主题时的编辑器配色预览；null 表示按已保存的设置来。 */
+  const previewColors = ref<{ textColor: string; backgroundColor: string } | null>(null)
 
   const findOpen = ref(false)
   const findMode = ref<FindMode>('find')
@@ -32,6 +34,8 @@ export const useUi = defineStore('ui', () => {
   const settingsOpen = ref(false)
   const aboutOpen = ref(false)
   const renameTarget = ref<FileEntry | null>(null)
+  /** 新建文件夹的目标父目录；null 表示没有打开输入框。 */
+  const newFolderDir = ref<string | null>(null)
   const generateKind = ref<string | null>(null)
   const sampleOpen = ref(false)
   const helpOpen = ref(false)
@@ -46,6 +50,7 @@ export const useUi = defineStore('ui', () => {
     settingsOpen.value = false
     aboutOpen.value = false
     renameTarget.value = null
+    newFolderDir.value = null
     generateKind.value = null
     sampleOpen.value = false
     helpOpen.value = false
@@ -60,6 +65,7 @@ export const useUi = defineStore('ui', () => {
     selectedDir,
     readonly,
     propsOpen,
+    previewColors,
     outputOpen,
     outputHeight,
     solsticeOpen,
@@ -73,6 +79,7 @@ export const useUi = defineStore('ui', () => {
     settingsOpen,
     aboutOpen,
     renameTarget,
+    newFolderDir,
     generateKind,
     sampleOpen,
     helpOpen,

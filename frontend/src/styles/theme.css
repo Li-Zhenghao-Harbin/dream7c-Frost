@@ -1,5 +1,6 @@
 /* 柒幻 霜降 · 主题
-   浅蓝白基线沿用 dream7c 系列（寒露 2.0 / 芒种）：细边框、轻阴影、无渐变。
+   明亮沿用 dream7c 系列的浅蓝白基线：细边框、轻阴影、无渐变；
+   暗黑是同一套变量的深色取值，界面底色压到近黑但保留一点蓝灰。
    所有颜色走变量，组件里不硬编码色值。 */
 
 :root {
@@ -12,7 +13,7 @@
   --fr-btn-primary: #88abda;
   --fr-btn-primary-hover: #7699c8;
 
-  --fr-bg: #f5f8fd;
+  --fr-bg: #fafafd;
   --fr-surface: #ffffff;
   --fr-surface-alt: #f8fafc;
   --fr-border: #e2e8f0;
@@ -23,9 +24,23 @@
   --fr-faint: #94a3b8;
 
   --fr-success: #16a34a;
+  --fr-success-soft: #f0fdf4;
+  --fr-success-text: #15803d;
   --fr-warn: #d97706;
+  --fr-warn-soft: #fffbeb;
   --fr-danger: #dc2626;
+  --fr-danger-strong: #b91c1c;
   --fr-danger-soft: #fef2f2;
+  --fr-danger-border: #fecaca;
+
+  /* 选中描边、文字选区、开关滑块、模态遮罩、滚动条 */
+  --fr-accent-border: #cfe0f7;
+  --fr-selection: rgba(37, 99, 235, .22);
+  --fr-switch-knob: #ffffff;
+  --fr-backdrop: rgba(20, 33, 59, .42);
+  --fr-scroll-thumb: #d3dcea;
+  --fr-scroll-thumb-hover: #b9c6da;
+  --fr-on-primary: #ffffff;
 
   --fr-radius: 12px;
   --fr-radius-sm: 8px;
@@ -36,6 +51,49 @@
   --fr-status-h: 28px;
 
   color-scheme: light;
+}
+
+html[data-theme='dark'] {
+  --fr-primary: #6b9bf5;
+  --fr-primary-dark: #a8c4ff;
+  --fr-primary-soft: #1e2a3d;
+  --fr-primary-ring: rgba(107, 155, 245, .22);
+
+  --fr-btn-primary: #3d68a8;
+  --fr-btn-primary-hover: #4777bd;
+
+  --fr-bg: #14151a;
+  --fr-surface: #1b1d24;
+  --fr-surface-alt: #212430;
+  --fr-border: #2c303b;
+  --fr-border-strong: #3b4150;
+
+  --fr-text: #e3e7ef;
+  --fr-muted: #98a2b3;
+  --fr-faint: #6d7788;
+
+  --fr-success: #34d399;
+  --fr-success-soft: #14291f;
+  --fr-success-text: #4ade80;
+  --fr-warn: #fbbf24;
+  --fr-warn-soft: #2b2416;
+  --fr-danger: #f87171;
+  --fr-danger-strong: #dc2626;
+  --fr-danger-soft: #2b1a1c;
+  --fr-danger-border: #4a2a2c;
+
+  --fr-accent-border: #35507a;
+  --fr-selection: rgba(107, 155, 245, .3);
+  --fr-switch-knob: #e8ecf4;
+  --fr-backdrop: rgba(5, 7, 11, .62);
+  --fr-scroll-thumb: #363d4b;
+  --fr-scroll-thumb-hover: #48505f;
+  --fr-on-primary: #ffffff;
+
+  --fr-shadow: 0 1px 3px rgba(0, 0, 0, .5);
+  --fr-shadow-lg: 0 18px 50px rgba(0, 0, 0, .55);
+
+  color-scheme: dark;
 }
 
 * {
@@ -72,14 +130,14 @@ select {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #d3dcea;
+  background: var(--fr-scroll-thumb);
   border: 3px solid transparent;
   border-radius: 8px;
   background-clip: content-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #b9c6da;
+  background: var(--fr-scroll-thumb-hover);
   background-clip: content-box;
 }
 
@@ -119,13 +177,13 @@ select {
 .fr-btn.primary {
   border-color: var(--fr-btn-primary);
   background: var(--fr-btn-primary);
-  color: #fff;
+  color: var(--fr-on-primary);
 }
 
 .fr-btn.primary:hover {
   border-color: var(--fr-btn-primary-hover);
   background: var(--fr-btn-primary-hover);
-  color: #fff;
+  color: var(--fr-on-primary);
 }
 
 .fr-btn.ghost {
@@ -147,12 +205,12 @@ select {
 .fr-btn.danger.solid {
   border-color: var(--fr-danger);
   background: var(--fr-danger);
-  color: #fff;
+  color: var(--fr-on-primary);
 }
 
 .fr-btn.danger.solid:hover {
-  border-color: #b91c1c;
-  background: #b91c1c;
+  border-color: var(--fr-danger-strong);
+  background: var(--fr-danger-strong);
 }
 
 .fr-btn:disabled {
@@ -281,7 +339,7 @@ select {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--fr-switch-knob);
   box-shadow: 0 1px 2px rgba(15, 23, 42, .2);
   transition: transform .15s;
 }
@@ -332,7 +390,7 @@ select {
   display: grid;
   place-items: center;
   padding: 24px;
-  background: rgba(20, 33, 59, .42);
+  background: var(--fr-backdrop);
   animation: fr-fade .16s ease-out;
 }
 

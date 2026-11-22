@@ -254,3 +254,50 @@ func TestMoveAcrossFolders(t *testing.T) {
 		t.Fatalf("重名移动名 = %q", dup.Name)
 	}
 }
+
+func TestCreateFolderAndListFolders(t *testing.T) {
+	dir := t.TempDir()
+	created, err := CreateFolder(dir, "  档案  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(created) != "档案" {
+		t.Fatalf("文件夹名未去掉首尾空格: %s", created)
+	}
+	if _, err := CreateFolder(dir, "档案"); err == nil {
+		t.Fatal("同名文件夹应失败")
+	}
+	sub, err := CreateFolder(created, "2026")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 空文件夹也要列出来，前端据此把它画进树里。
+	dirs, err := ListFolders(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(dirs) != 2 || !strings.EqualFold(dirs[0], created) || !strings.EqualFold(dirs[1], sub) {
+		t.Fatalf("目录列表不对: %v", dirs)
+	}
+
+	if _, err := Create(dir, "x", "1"); err != nil {
+		t.Fatal(err)
+	}
+	files, err := List(dir)
+	if err != nil || len(files) != 1 {
+		t.Fatalf("文件列表不对: %v %v", files, err)
+	}
+}
+
+func TestSanitizeFolderNameKeepsExtension(t *testing.T) {
+	if got, err := SanitizeFolderName("a.txt"); err != nil || got != "a.txt" {
+		t.Errorf("文件夹名不该剥扩展名: %q %v", got, err)
+	}
+	if _, err := SanitizeFolderName("a/b"); err == nil {
+		t.Error("含路径分隔符应失败")
+	}
+	if _, err := SanitizeFolderName("  "); err == nil {
+		t.Error("空名应失败")
+	}
+}

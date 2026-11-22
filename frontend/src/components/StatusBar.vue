@@ -103,7 +103,7 @@ function setLayout(next: Layout): void {
   height: var(--fr-status-h);
   padding: 0 12px;
   border-top: 1px solid var(--fr-border);
-  background: var(--fr-surface);
+  background: var(--fr-bg);
   color: var(--fr-muted);
   font-size: 11.5px;
   flex: 0 0 auto;
@@ -140,12 +140,12 @@ function setLayout(next: Layout): void {
 }
 
 .pill.ok {
-  background: #f0fdf4;
-  color: #15803d;
+  background: var(--fr-success-soft);
+  color: var(--fr-success-text);
 }
 
 .pill.warn {
-  background: #fffbeb;
+  background: var(--fr-warn-soft);
   color: var(--fr-warn);
 }
 
@@ -207,7 +207,7 @@ function setLayout(next: Layout): void {
 }
 
 .chip.on {
-  border-color: #cfe0f7;
+  border-color: var(--fr-accent-border);
   background: var(--fr-primary-soft);
   color: var(--fr-primary-dark);
 }

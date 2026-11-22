@@ -10,7 +10,11 @@ const ui = useUi()
 const workspace = useWorkspace()
 
 const query = ref('')
-const menu = ref<{ entry: FileEntry; x: number; y: number } | null>(null)
+/** 右键菜单：文件行给整组文件操作，目录行/空白处只给新建。 */
+type MenuState =
+  | { kind: 'file'; entry: FileEntry; x: number; y: number }
+  | { kind: 'dir'; dir: string; x: number; y: number }
+const menu = ref<MenuState | null>(null)
 const listEl = ref<HTMLElement | null>(null)
 const collapsed = ref<Set<string>>(new Set())
 const focused = ref('')
@@ -18,7 +22,7 @@ const focused = ref('')
 const dragging = ref<string[]>([])
 const drop = ref<{ path: string; pos: 'before' | 'after' | 'inside' | 'root' } | null>(null)
 
-const tree = computed(() => buildFileTree(workspace.files, workspace.settings.folderPath))
+const tree = computed(() => buildFileTree(workspace.files, workspace.folders, workspace.settings.folderPath))
 const rows = computed<TreeRow[]>(() =>
   query.value.trim()
     ? searchRows(workspace.files, workspace.settings.folderPath, query.value)
@@ -113,6 +117,13 @@ function onRowClick(event: MouseEvent, row: TreeRow): void {
   void workspace.openFile(entry.path)
 }
 
+function menuPos(event: MouseEvent, height: number): { x: number; y: number } {
+  return {
+    x: Math.min(event.clientX, window.innerWidth - 190),
+    y: Math.min(event.clientY, window.innerHeight - height),
+  }
+}
+
 function openMenu(event: MouseEvent, entry: FileEntry): void {
   if (!isSelected(entry.path)) {
     selectOnly(entry)
@@ -121,24 +132,70 @@ function openMenu(event: MouseEvent, entry: FileEntry): void {
   }
   ui.selectedDir = dirOf(entry.path)
   focused.value = entry.path
-  const x = Math.min(event.clientX, window.innerWidth - 190)
-  const y = Math.min(event.clientY, window.innerHeight - 330)
-  menu.value = { entry, x, y }
+  menu.value = { kind: 'file', entry, ...menuPos(event, 330) }
 }
 
-/** 新建文件前把目标目录的整条路径展开，免得文件落在折叠的目录里看不见。 */
-function createHere(): void {
-  const target = ui.selectedDir.toLowerCase()
-  if (target) {
-    const next = new Set<string>()
-    for (const path of collapsed.value) {
-      const lower = path.toLowerCase()
-      if (lower === target || target.startsWith(`${lower}\\`) || target.startsWith(`${lower}/`)) continue
-      next.add(path)
-    }
-    collapsed.value = next
+function openDirMenu(event: MouseEvent, dir: string): void {
+  menu.value = { kind: 'dir', dir, ...menuPos(event, 92) }
+}
+
+/** 行上的右键：文件行给文件菜单，文件夹行给「在此新建」。 */
+function onRowMenu(event: MouseEvent, row: TreeRow): void {
+  event.preventDefault()
+  event.stopPropagation()
+  if (row.node.dir) {
+    focused.value = row.node.path
+    ui.selectedDir = row.node.path
+    ui.selection = []
+    ui.selected = null
+    openDirMenu(event, row.node.path)
+    return
   }
+  if (row.node.entry) openMenu(event, row.node.entry)
+}
+
+/** 列表空白处代表工作目录根，与「拖到空白处回根」同一语义。 */
+function openBlankMenu(event: MouseEvent): void {
+  const target = event.target as HTMLElement | null
+  if (target?.closest('.row')) return
+  focused.value = ''
+  ui.selectedDir = workspace.settings.folderPath
+  ui.selection = []
+  ui.selected = null
+  openDirMenu(event, workspace.settings.folderPath)
+}
+
+/** 展开目标目录的整条路径，免得新建的东西落在折叠的目录里看不见。 */
+function expandTo(dir: string): void {
+  const target = dir.toLowerCase()
+  if (!target) return
+  const next = new Set<string>()
+  for (const path of collapsed.value) {
+    const lower = path.toLowerCase()
+    if (lower === target || target.startsWith(`${lower}\\`) || target.startsWith(`${lower}/`)) continue
+    next.add(path)
+  }
+  collapsed.value = next
+}
+
+/** 新建文件前把目标目录展开。 */
+function createHere(): void {
+  expandTo(ui.selectedDir)
   void workspace.createNewFile()
+}
+
+function newFileHere(dir: string): void {
+  closeMenu()
+  ui.selectedDir = dir
+  expandTo(dir)
+  void workspace.createNewFile()
+}
+
+function newFolderHere(dir: string): void {
+  closeMenu()
+  ui.selectedDir = dir
+  expandTo(dir)
+  ui.newFolderDir = dir
 }
 
 function closeMenu(): void {
@@ -146,7 +203,7 @@ function closeMenu(): void {
 }
 
 function act(action: 'open' | 'save' | 'saveAs' | 'rename' | 'delete' | 'duplicate' | 'reveal' | 'path'): void {
-  const entry = menu.value?.entry
+  const entry = menu.value?.kind === 'file' ? menu.value.entry : null
   closeMenu()
   if (!entry) return
   switch (action) {
@@ -414,6 +471,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
       :class="{ 'root-drop': drop?.pos === 'root' }"
       tabindex="0"
       @keydown="onKey"
+      @contextmenu.prevent="openBlankMenu"
       @dragover="onListDragOver"
       @drop="onListDrop"
     >
@@ -435,7 +493,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
         :draggable="!row.node.dir"
         :style="{ paddingLeft: `${8 + row.depth * 14}px` }"
         @click="onRowClick($event, row)"
-        @contextmenu.prevent="row.node.entry && openMenu($event, row.node.entry)"
+        @contextmenu="onRowMenu($event, row)"
         @dragstart="onDragStart($event, row)"
         @dragend="onDragEnd"
         @dragover="onDragOver($event, row)"
@@ -491,16 +549,22 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
 
     <Teleport to="body">
       <div v-if="menu" class="ctx" :style="{ left: `${menu.x}px`, top: `${menu.y}px` }" @mousedown.stop>
-        <button type="button" @click="act('open')">打开</button>
-        <button type="button" @click="act('save')">保存</button>
-        <button type="button" @click="act('saveAs')">另存为</button>
-        <span class="ctx-sep" />
-        <button type="button" @click="act('rename')">重命名</button>
-        <button type="button" @click="act('duplicate')">复制副本</button>
-        <button type="button" @click="act('path')">复制路径</button>
-        <button type="button" @click="act('reveal')">定位</button>
-        <span class="ctx-sep" />
-        <button class="danger" type="button" @click="act('delete')">删除</button>
+        <template v-if="menu.kind === 'file'">
+          <button type="button" @click="act('open')">打开</button>
+          <button type="button" @click="act('save')">保存</button>
+          <button type="button" @click="act('saveAs')">另存为</button>
+          <span class="ctx-sep" />
+          <button type="button" @click="act('rename')">重命名</button>
+          <button type="button" @click="act('duplicate')">复制副本</button>
+          <button type="button" @click="act('path')">复制路径</button>
+          <button type="button" @click="act('reveal')">定位</button>
+          <span class="ctx-sep" />
+          <button class="danger" type="button" @click="act('delete')">删除</button>
+        </template>
+        <template v-else>
+          <button type="button" @click="newFileHere(menu.dir)">新建文件</button>
+          <button type="button" @click="newFolderHere(menu.dir)">新建文件夹</button>
+        </template>
       </div>
     </Teleport>
   </aside>
@@ -512,7 +576,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
   flex-direction: column;
   min-width: 200px;
   border-right: 1px solid var(--fr-border);
-  background: var(--fr-surface);
+  background: var(--fr-bg);
   flex: 0 0 auto;
 }
 
@@ -591,7 +655,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
 }
 
 .row.on {
-  border-color: #cfe0f7;
+  border-color: var(--fr-accent-border);
   background: var(--fr-primary-soft);
   color: var(--fr-primary-dark);
   font-weight: 600;

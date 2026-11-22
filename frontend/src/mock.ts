@@ -43,14 +43,17 @@ const layout: { name: string; dirs: string[] }[] = [
 
 const state: {
   files: FileEntry[]
+  folders: string[]
   order: Record<string, string[]>
   settings: Settings
   seq: number
 } = {
   files: [],
+  folders: [],
   order: {},
   seq: 0,
   settings: {
+    theme: 'light',
     folderPath: folder,
     fontFamily: '微软雅黑',
     fontSize: 13,
@@ -72,6 +75,15 @@ function init() {
     created: '2026-11-18 09:2' + i + ':14',
     modified: '2026-11-20 1' + i + ':05:32',
   }))
+  const dirs = new Set<string>()
+  for (const item of layout) {
+    let path = folder
+    for (const segment of item.dirs) {
+      path = `${path}\\${segment}`
+      dirs.add(path)
+    }
+  }
+  state.folders = [...dirs]
 }
 init()
 
@@ -130,6 +142,7 @@ export const mock = {
       settings: state.settings,
       fonts: ['微软雅黑', '宋体', '等线', 'Consolas'],
       files: state.files,
+      folders: [...state.folders],
       order: state.order,
       warning: '',
     }
@@ -158,6 +171,18 @@ export const mock = {
   },
   listFiles(): FileEntry[] {
     return [...state.files]
+  },
+  listFolders(): string[] {
+    return [...state.folders]
+  },
+  createFolder(parent: string, name: string): string {
+    const dir = parent || folder
+    const target = `${dir}\\${name}`
+    if (state.folders.some(path => path.toLowerCase() === target.toLowerCase())) {
+      throw new Error(`已存在同名文件夹：${name}`)
+    }
+    state.folders.push(target)
+    return target
   },
   readFile(path: string): DocPayload {
     return docOf(path)

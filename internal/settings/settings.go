@@ -17,6 +17,9 @@ import (
 )
 
 const (
+	ThemeLight        = "light"
+	ThemeDark         = "dark"
+	DefaultTheme      = ThemeLight
 	DefaultFontFamily = "微软雅黑"
 	DefaultFontSize   = 13
 	DefaultTextColor  = "#0f172a"
@@ -41,6 +44,7 @@ func Defaults() model.Settings {
 		folder = ""
 	}
 	return model.Settings{
+		Theme:              DefaultTheme,
 		FolderPath:         folder,
 		FontFamily:         DefaultFontFamily,
 		FontSize:           DefaultFontSize,
@@ -160,6 +164,7 @@ func (m *Manager) ensureFolderFor(folder string) error {
 // storedSettings 用指针区分「字段缺失」与「显式零值」，
 // 这样旧版本写下的半份设置不会把布尔默认值覆盖成 false。
 type storedSettings struct {
+	Theme              *string `json:"theme"`
 	FolderPath         *string `json:"folderPath"`
 	FontFamily         *string `json:"fontFamily"`
 	FontSize           *int    `json:"fontSize"`
@@ -172,6 +177,9 @@ type storedSettings struct {
 }
 
 func (s storedSettings) apply(base model.Settings) model.Settings {
+	if s.Theme != nil {
+		base.Theme = *s.Theme
+	}
 	if s.FolderPath != nil {
 		base.FolderPath = *s.FolderPath
 	}
@@ -204,6 +212,9 @@ func (s storedSettings) apply(base model.Settings) model.Settings {
 
 // sanitize 把越界字段拉回合法范围。
 func sanitize(s model.Settings) model.Settings {
+	if s.Theme != ThemeLight && s.Theme != ThemeDark {
+		s.Theme = DefaultTheme
+	}
 	if s.FontSize < 9 || s.FontSize > 32 {
 		s.FontSize = DefaultFontSize
 	}

@@ -95,6 +95,51 @@ func List(folder string) ([]model.FileEntry, error) {
 	return files, nil
 }
 
+// ListFolders 返回工作目录下所有子目录的绝对路径（不含根、跳过隐藏目录与过深层级）。
+// 前端据此还原出空文件夹，避免「新建了文件夹却看不见」。
+func ListFolders(folder string) ([]string, error) {
+	root := filepath.Clean(folder)
+	info, err := os.Stat(root)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, fmt.Errorf("工作目录不存在: %s", folder)
+		}
+		return nil, fmt.Errorf("无法读取工作目录: %w", err)
+	}
+	if !info.IsDir() {
+		return nil, fmt.Errorf("工作目录不是文件夹: %s", folder)
+	}
+
+	dirs := make([]string, 0, 32)
+	walkErr := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			if path == root {
+				return err
+			}
+			return nil
+		}
+		if path == root || !entry.IsDir() {
+			return nil
+		}
+		if strings.HasPrefix(entry.Name(), ".") {
+			return fs.SkipDir
+		}
+		if relativeDepth(root, path) >= MaxDepth {
+			return fs.SkipDir
+		}
+		dirs = append(dirs, path)
+		return nil
+	})
+	if walkErr != nil {
+		return nil, fmt.Errorf("无法读取工作目录: %w", walkErr)
+	}
+
+	sort.Slice(dirs, func(i, j int) bool {
+		return strings.ToLower(dirs[i]) < strings.ToLower(dirs[j])
+	})
+	return dirs, nil
+}
+
 func relativeDepth(root, path string) int {
 	rel, err := filepath.Rel(root, path)
 	if err != nil || rel == "." || rel == "" {
@@ -113,8 +158,17 @@ func relativeKey(root, path string) string {
 
 // SanitizeName 把用户输入变成合法主名（不含扩展名）。
 func SanitizeName(raw string) (string, error) {
+	return sanitize(raw, true)
+}
+
+// SanitizeFolderName 校验文件夹名：不剥离扩展名，其余规则与文件名一致。
+func SanitizeFolderName(raw string) (string, error) {
+	return sanitize(raw, false)
+}
+
+func sanitize(raw string, stripExt bool) (string, error) {
 	name := strings.TrimSpace(raw)
-	if len(name) >= len(Ext) && strings.EqualFold(name[len(name)-len(Ext):], Ext) {
+	if stripExt && len(name) >= len(Ext) && strings.EqualFold(name[len(name)-len(Ext):], Ext) {
 		name = name[:len(name)-len(Ext)]
 	}
 	name = strings.TrimRight(name, " .")
@@ -133,6 +187,22 @@ func SanitizeName(raw string) (string, error) {
 		return "", fmt.Errorf("%q 是系统保留名称", name)
 	}
 	return name, nil
+}
+
+// CreateFolder 在 parent 下新建子文件夹；重名时报错，让用户换个名字。
+func CreateFolder(parent, rawName string) (string, error) {
+	name, err := SanitizeFolderName(rawName)
+	if err != nil {
+		return "", err
+	}
+	target := filepath.Join(parent, name)
+	if _, err := os.Stat(target); err == nil {
+		return "", fmt.Errorf("已存在同名文件夹：%s", name)
+	}
+	if err := os.MkdirAll(target, 0o755); err != nil {
+		return "", fmt.Errorf("新建文件夹失败: %w", err)
+	}
+	return target, nil
 }
 
 // PathFor 返回「目录\主名.txt」。

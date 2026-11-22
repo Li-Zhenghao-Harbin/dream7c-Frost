@@ -23,6 +23,7 @@ type Document struct {
 
 // Settings 是全部用户可配置项。字段名与 settings.json 一致。
 type Settings struct {
+	Theme              string `json:"theme"`
 	FolderPath         string `json:"folderPath"`
 	FontFamily         string `json:"fontFamily"`
 	FontSize           int    `json:"fontSize"`
@@ -36,11 +37,13 @@ type Settings struct {
 
 // Bootstrap 是启动时一次性返回的上下文。
 // Order 是文件栏里手工拖出来的顺序：小写目录 → 文件名列表。
+// Folders 是工作目录下的全部子目录（绝对路径），用来把空文件夹也画进文件树。
 type Bootstrap struct {
 	Version  string              `json:"version"`
 	Settings Settings            `json:"settings"`
 	Fonts    []string            `json:"fonts"`
 	Files    []FileEntry         `json:"files"`
+	Folders  []string            `json:"folders"`
 	Order    map[string][]string `json:"order"`
 	Warning  string              `json:"warning"`
 }

@@ -72,11 +72,16 @@ func (a *App) GetBootstrap() model.Bootstrap {
 	if err != nil {
 		warning = joinWarnings(warning, err.Error())
 	}
+	folders, folderErr := workspace.ListFolders(cfg.FolderPath)
+	if folderErr != nil {
+		warning = joinWarnings(warning, folderErr.Error())
+	}
 	return model.Bootstrap{
 		Version:  productVersion(),
 		Settings: cfg,
 		Fonts:    fontChoices(),
 		Files:    files,
+		Folders:  folders,
 		Order:    a.fileOrder(),
 		Warning:  warning,
 	}
@@ -108,6 +113,17 @@ func (a *App) settings() model.Settings {
 // ListFiles 重读工作目录。
 func (a *App) ListFiles() ([]model.FileEntry, error) {
 	return workspace.List(a.settings().FolderPath)
+}
+
+// ListFolders 返回工作目录下的全部子目录，供文件栏展示空文件夹。
+func (a *App) ListFolders() ([]string, error) {
+	return workspace.ListFolders(a.settings().FolderPath)
+}
+
+// CreateFolder 在指定目录（默认工作目录）下新建一个子文件夹。
+func (a *App) CreateFolder(parent, name string) (string, error) {
+	folder := workspace.ResolveFolder(a.settings().FolderPath, parent)
+	return workspace.CreateFolder(folder, name)
 }
 
 // CreateTextFile 在指定目录（默认工作目录）直接建一个空 .txt，重名自动编号。

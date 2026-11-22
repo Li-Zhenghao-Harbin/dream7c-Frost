@@ -141,7 +141,7 @@ watch(
   height: 36px;
   padding: 0 8px 0 10px;
   border-bottom: 1px solid var(--fr-border);
-  background: var(--fr-surface-alt);
+  background: var(--fr-bg);
   flex: 0 0 auto;
 }
 
@@ -183,7 +183,7 @@ watch(
 }
 
 .tab.on {
-  border-color: #cfe0f7;
+  border-color: var(--fr-accent-border);
   background: var(--fr-surface);
   color: var(--fr-primary-dark);
   font-weight: 600;

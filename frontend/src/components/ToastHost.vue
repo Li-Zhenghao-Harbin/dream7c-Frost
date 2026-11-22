@@ -35,7 +35,7 @@ import { toastState } from '../composables/toast'
 }
 
 .toast.error {
-  border-color: #fecaca;
+  border-color: var(--fr-danger-border);
   background: var(--fr-danger-soft);
   color: var(--fr-danger);
 }

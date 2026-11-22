@@ -11,11 +11,19 @@ const ui = useUi()
 
 const doc = computed(() => workspace.docAt(props.pane))
 
+const colors = computed(
+  () =>
+    ui.previewColors ?? {
+      textColor: workspace.settings.textColor,
+      backgroundColor: workspace.settings.backgroundColor,
+    },
+)
+
 const editorStyle = computed(() => ({
   fontFamily: `"${workspace.settings.fontFamily}", "Microsoft YaHei UI", monospace`,
   fontSize: `${workspace.settings.fontSize}px`,
-  color: workspace.settings.textColor,
-  background: workspace.settings.backgroundColor,
+  color: colors.value.textColor,
+  background: colors.value.backgroundColor,
 }))
 
 function setEditor(el: unknown): void {
@@ -42,7 +50,10 @@ function focus(): void {
   <section class="pane" @mousedown="focus">
     <div v-if="!doc.name" class="empty">
       <p>选择一个文件</p>
-      <button class="fr-btn" type="button" @click.stop="workspace.createNewFile(pane)">新建</button>
+      <div class="empty-actions">
+        <button class="fr-btn" type="button" @click.stop="workspace.createNewFile(pane)">新建</button>
+        <button class="fr-btn" type="button" @click.stop="workspace.importFile(pane)">打开</button>
+      </div>
     </div>
 
     <textarea
@@ -90,7 +101,7 @@ function focus(): void {
 }
 
 .editor::selection {
-  background: rgba(37, 99, 235, .22);
+  background: var(--fr-selection);
 }
 
 .empty {
@@ -105,5 +116,10 @@ function focus(): void {
 .empty p {
   margin: 0;
   font-size: 13px;
+}
+
+.empty-actions {
+  display: flex;
+  gap: 8px;
 }
 </style>

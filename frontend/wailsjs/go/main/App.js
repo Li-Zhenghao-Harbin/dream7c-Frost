@@ -22,6 +22,10 @@ export function ComputeFormula(arg1) {
   return window['go']['main']['App']['ComputeFormula'](arg1);
 }
 
+export function CreateFolder(arg1, arg2) {
+  return window['go']['main']['App']['CreateFolder'](arg1, arg2);
+}
+
 export function CreateTextFile(arg1) {
   return window['go']['main']['App']['CreateTextFile'](arg1);
 }
@@ -52,6 +56,10 @@ export function GetBootstrap() {
 
 export function ListFiles() {
   return window['go']['main']['App']['ListFiles']();
+}
+
+export function ListFolders() {
+  return window['go']['main']['App']['ListFolders']();
 }
 
 export function MoveFile(arg1, arg2) {

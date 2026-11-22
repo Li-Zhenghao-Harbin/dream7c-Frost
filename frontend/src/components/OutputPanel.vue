@@ -114,7 +114,7 @@ function setTab(tab: 'output' | 'log'): void {
 }
 
 .body.bad {
-  background: #fffafa;
+  background: var(--fr-danger-soft);
 }
 
 pre {

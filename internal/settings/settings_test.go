@@ -26,6 +26,9 @@ func TestLoadCreatesFileAndFolder(t *testing.T) {
 	if cfg.FontFamily != DefaultFontFamily || cfg.DecimalPlaces != DefaultDecimals {
 		t.Fatalf("默认值不对: %+v", cfg)
 	}
+	if cfg.Theme != DefaultTheme {
+		t.Fatalf("默认主题应为明亮: %q", cfg.Theme)
+	}
 	if cfg.WordWrap || cfg.MatrixWithBrackets {
 		t.Fatalf("布尔默认值不对: %+v", cfg)
 	}
@@ -56,6 +59,7 @@ func TestSanitizeClampsBadValues(t *testing.T) {
 	next.FontSize = 99
 	next.DecimalPlaces = 20
 	next.TextColor = "red"
+	next.Theme = "neon"
 	next.GenerateSeparator = "ab"
 	next.FolderPath = t.TempDir()
 	saved, err := m.Save(next)
@@ -67,6 +71,9 @@ func TestSanitizeClampsBadValues(t *testing.T) {
 	}
 	if saved.TextColor != DefaultTextColor || saved.GenerateSeparator != " " {
 		t.Fatalf("颜色/分隔符未收敛: %+v", saved)
+	}
+	if saved.Theme != DefaultTheme {
+		t.Fatalf("非法主题未收敛: %q", saved.Theme)
 	}
 }
 
@@ -112,7 +119,28 @@ func TestPartialSettingsKeepDefaults(t *testing.T) {
 	if cfg.BackgroundColor != DefaultBgColor {
 		t.Fatal("缺失字段应保留默认背景色")
 	}
+	if cfg.Theme != DefaultTheme {
+		t.Fatalf("缺失主题应保留默认值: %q", cfg.Theme)
+	}
 	if cfg.DecimalPlaces != 0 {
 		t.Fatalf("显式 0 应被尊重: %d", cfg.DecimalPlaces)
+	}
+}
+
+func TestThemeDarkRoundTrip(t *testing.T) {
+	root := isolate(t)
+	dir := filepath.Join(root, "dream7c Frost")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"theme":"dark"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Get().Theme != ThemeDark {
+		t.Fatalf("显式暗黑主题未生效: %q", m.Get().Theme)
 	}
 }

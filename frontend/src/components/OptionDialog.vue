@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { api } from '../api'
+import { applyTheme, normalizeTheme, THEME_OPTIONS, withThemeColors } from '../composables/theme'
 import { useUi } from '../stores/ui'
 import { useWorkspace } from '../stores/workspace'
-import type { Settings } from '../types'
+import type { Settings, ThemeName } from '../types'
 import BaseModal from './BaseModal.vue'
 
 const ui = useUi()
@@ -28,6 +29,14 @@ const separators = [
   { value: ';', label: '分号' },
 ]
 
+// 改颜色时编辑区即时跟着变，取消再回滚。
+watch(
+  () => [draft.value.textColor, draft.value.backgroundColor] as const,
+  ([textColor, backgroundColor]) => {
+    ui.previewColors = { textColor, backgroundColor }
+  },
+)
+
 async function chooseFolder(): Promise<void> {
   try {
     const folder = await api.chooseFolder()
@@ -46,12 +55,32 @@ async function resetFolder(): Promise<void> {
   }
 }
 
+/** 主题即时预览：外壳换配色，编辑器也跟着换成新主题的默认色。 */
+function pickTheme(next: ThemeName): void {
+  if (draft.value.theme === next) return
+  draft.value = withThemeColors(draft.value, next)
+  applyTheme(next)
+  ui.previewColors = {
+    textColor: draft.value.textColor,
+    backgroundColor: draft.value.backgroundColor,
+  }
+}
+
+function close(): void {
+  applyTheme(normalizeTheme(workspace.settings.theme))
+  ui.previewColors = null
+  ui.settingsOpen = false
+}
+
 async function submit(): Promise<void> {
   if (busy.value) return
   busy.value = true
   try {
     const saved = await workspace.applySettings({ ...draft.value })
-    if (saved) ui.settingsOpen = false
+    if (saved) {
+      ui.previewColors = null
+      ui.settingsOpen = false
+    }
   } finally {
     busy.value = false
   }
@@ -59,7 +88,23 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <BaseModal title="选项" wide @close="ui.settingsOpen = false">
+  <BaseModal title="选项" wide @close="close">
+    <section class="block">
+      <h3 class="head">外观</h3>
+      <div class="themes" role="group" aria-label="主题">
+        <button
+          v-for="item in THEME_OPTIONS"
+          :key="item.value"
+          class="theme-btn"
+          :class="{ on: draft.theme === item.value }"
+          type="button"
+          @click="pickTheme(item.value)"
+        >
+          {{ item.label }}
+        </button>
+      </div>
+    </section>
+
     <section class="block">
       <h3 class="head">目录</h3>
       <div class="picker">
@@ -130,7 +175,7 @@ async function submit(): Promise<void> {
     </section>
 
     <template #footer>
-      <button class="fr-btn" type="button" @click="ui.settingsOpen = false">取消</button>
+      <button class="fr-btn" type="button" @click="close">取消</button>
       <button class="fr-btn primary" type="button" :disabled="busy" @click="submit">确认</button>
     </template>
   </BaseModal>
@@ -160,6 +205,39 @@ async function submit(): Promise<void> {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0 14px;
+}
+
+.themes {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--fr-border);
+  border-radius: 9px;
+  background: var(--fr-surface-alt);
+}
+
+.theme-btn {
+  height: 28px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--fr-muted);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background .13s, color .13s, box-shadow .13s;
+}
+
+.theme-btn:hover {
+  color: var(--fr-primary);
+}
+
+.theme-btn.on {
+  background: var(--fr-surface);
+  color: var(--fr-primary-dark);
+  font-weight: 600;
+  box-shadow: var(--fr-shadow);
 }
 
 .picker {

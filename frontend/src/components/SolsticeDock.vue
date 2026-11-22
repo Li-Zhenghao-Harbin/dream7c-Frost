@@ -42,7 +42,7 @@ function run(): void {
   width: 330px;
   min-width: 260px;
   border-left: 1px solid var(--fr-border);
-  background: var(--fr-surface);
+  background: var(--fr-bg);
   flex: 0 0 auto;
 }
 
@@ -83,7 +83,8 @@ function run(): void {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 38px;
+  /* 与编辑组标签栏（DocTabs .tabbar）同高，两条横条在视线上对齐。 */
+  height: 36px;
   padding: 0 8px 0 10px;
   border-bottom: 1px solid var(--fr-border);
   background: var(--fr-surface-alt);

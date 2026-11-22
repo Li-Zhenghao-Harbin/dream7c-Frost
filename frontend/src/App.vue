@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 
 import { EventsOn } from '../wailsjs/runtime/runtime'
 import { api, isDesktop } from './api'
+import { applyTheme, normalizeTheme, restoreTheme } from './composables/theme'
 import AboutDialog from './components/AboutDialog.vue'
 import AppHeader from './components/AppHeader.vue'
 import CloseGuardDialog from './components/CloseGuardDialog.vue'
@@ -12,6 +13,7 @@ import EditorPane from './components/EditorPane.vue'
 import FileSidebar from './components/FileSidebar.vue'
 import GenerateDialog from './components/GenerateDialog.vue'
 import HelpDialog from './components/HelpDialog.vue'
+import NewFolderDialog from './components/NewFolderDialog.vue'
 import OptionDialog from './components/OptionDialog.vue'
 import OutputPanel from './components/OutputPanel.vue'
 import PropsPopover from './components/PropsPopover.vue'
@@ -26,6 +28,9 @@ import { useWorkspace } from './stores/workspace'
 
 const ui = useUi()
 const workspace = useWorkspace()
+
+// 先按上次用的主题铺底，等 bootstrap 拿到设置后再以设置为准。
+restoreTheme()
 
 let stopCloseEvent: (() => void) | null = null
 let stopDropEvent: (() => void) | null = null
@@ -178,6 +183,12 @@ watch(
   { immediate: true },
 )
 
+// 整体替换 settings 时触发：无论主题值变没变，都以磁盘上的设置为准。
+watch(
+  () => workspace.settings,
+  value => applyTheme(normalizeTheme(value.theme)),
+)
+
 onMounted(() => {
   window.addEventListener('keydown', onKeydown)
   if (isDesktop) {
@@ -247,6 +258,7 @@ onBeforeUnmount(() => {
     <PropsPopover v-if="ui.propsOpen" />
 
     <RenameDialog v-if="ui.renameTarget" />
+    <NewFolderDialog v-if="ui.newFolderDir !== null" />
     <OptionDialog v-if="ui.settingsOpen" />
     <GenerateDialog v-if="ui.generateKind" />
     <SampleDialog v-if="ui.sampleOpen" />
@@ -309,7 +321,7 @@ onBeforeUnmount(() => {
 }
 
 .group.focused {
-  box-shadow: inset 0 0 0 1px #cfe0f7;
+  box-shadow: inset 0 0 0 1px var(--fr-accent-border);
 }
 
 .vbar {

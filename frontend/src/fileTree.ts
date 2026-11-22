@@ -77,7 +77,11 @@ function relativeSegments(filePath: string, root: string): string[] | null {
   return filePath.slice(base.length).split(/[\\/]+/).filter(Boolean)
 }
 
-export function buildFileTree(files: FileEntry[], root: string): TreeNode[] {
+/**
+ * 把文件与目录折成树。目录单独传是为了让**空文件夹**也能显示出来——
+ * 只靠文件路径还原的话，刚建好的空文件夹会立刻消失。
+ */
+export function buildFileTree(files: FileEntry[], folders: string[], root: string): TreeNode[] {
   const top: TreeNode[] = []
   const dirs = new Map<string, TreeNode>()
   const base = trimRoot(root)
@@ -97,6 +101,12 @@ export function buildFileTree(files: FileEntry[], root: string): TreeNode[] {
       level = node.children
     }
     return level
+  }
+
+  for (const folder of folders) {
+    const segments = relativeSegments(folder, root)
+    if (!segments || !segments.length) continue
+    levelOf(segments)
   }
 
   for (const file of files) {

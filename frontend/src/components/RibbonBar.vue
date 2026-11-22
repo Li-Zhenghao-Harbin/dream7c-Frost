@@ -124,7 +124,7 @@ const formulaGroups: { label: string; items: { label: string; op: string }[] }[]
   gap: 11px 0;
   padding: 6px 16px 8px;
   border-bottom: 1px solid var(--fr-border);
-  background: var(--fr-surface);
+  background: var(--fr-bg);
   flex: 0 0 auto;
 }
 </style>

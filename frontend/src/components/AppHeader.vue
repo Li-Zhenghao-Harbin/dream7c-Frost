@@ -117,7 +117,7 @@ function toggleFind(): void {
   height: var(--fr-header-h);
   padding: 0 14px;
   border-bottom: 1px solid var(--fr-border);
-  background: var(--fr-surface);
+  background: var(--fr-bg);
   flex: 0 0 auto;
 }
 

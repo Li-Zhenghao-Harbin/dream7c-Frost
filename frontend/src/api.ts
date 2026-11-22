@@ -43,6 +43,14 @@ export const api = {
     return isDesktop ? invoke(() => bind.ListFiles()) : pick(mock.listFiles() as FileEntry[])
   },
 
+  listFolders(): Promise<string[]> {
+    return isDesktop ? invoke(() => bind.ListFolders()) : pick(mock.listFolders())
+  },
+
+  createFolder(parent: string, name: string): Promise<string> {
+    return isDesktop ? invoke(() => bind.CreateFolder(parent, name)) : pick(mock.createFolder(parent, name))
+  },
+
   setFileOrder(dir: string, names: string[]): Promise<void> {
     return isDesktop ? invoke(() => bind.SetFileOrder(dir, names)) : pick(mock.setFileOrder(dir, names))
   },

@@ -47,6 +47,7 @@ const BURST_MS = 600
 
 export function defaultSettings(): Settings {
   return {
+    theme: 'light',
     folderPath: '',
     fontFamily: '微软雅黑',
     fontSize: 13,
@@ -89,6 +90,8 @@ export const useWorkspace = defineStore('workspace', () => {
   const settings = ref<Settings>(defaultSettings())
   const fonts = ref<string[]>([])
   const files = ref<FileEntry[]>([])
+  /** 工作目录下的全部子目录；空文件夹也要出现在文件树里。 */
+  const folders = ref<string[]>([])
   /** 手工拖出来的顺序：小写目录 → 文件名列表，来自 bootstrap 并随时回写。 */
   const fileOrder = ref<Record<string, string[]>>({})
   const docs = ref<DocState[]>([])
@@ -375,6 +378,7 @@ export const useWorkspace = defineStore('workspace', () => {
       fonts.value = boot.fonts ?? []
       fileOrder.value = boot.order ?? {}
       files.value = sortFiles(boot.files ?? [])
+      folders.value = boot.folders ?? []
       warning.value = boot.warning
       if (boot.warning) log(boot.warning)
       scheduleStats()
@@ -389,7 +393,9 @@ export const useWorkspace = defineStore('workspace', () => {
 
   async function refreshFiles(): Promise<void> {
     try {
-      files.value = sortFiles(await api.listFiles())
+      const [list, dirs] = await Promise.all([api.listFiles(), api.listFolders()])
+      files.value = sortFiles(list)
+      folders.value = dirs
     } catch (error) {
       fail(error)
     }
@@ -429,6 +435,22 @@ export const useWorkspace = defineStore('workspace', () => {
       scheduleStats()
     } catch (error) {
       fail(error)
+    }
+  }
+
+  /** 在指定目录（默认文件栏选中目录）新建子文件夹，成功后把它设为当前目录。 */
+  async function createFolder(name: string, parent?: string): Promise<boolean> {
+    try {
+      const created = await api.createFolder(parent || newFileDir(), name)
+      await refreshFiles()
+      ui().selectedDir = created
+      ui().selection = []
+      ui().selected = null
+      log(`新建文件夹 ${created}`)
+      return true
+    } catch (error) {
+      fail(error)
+      return false
     }
   }
 
@@ -509,12 +531,18 @@ export const useWorkspace = defineStore('workspace', () => {
 
   // ------------------------------------------------------------ 文件操作
 
-  async function importFile(): Promise<void> {
+  async function importFile(pane?: number): Promise<void> {
+    const target = pane ?? active.value
     try {
       const payload = await api.pickImportFile()
       if (!payload || !payload.path) return
-      mountDoc(active.value, payload, false)
-      attach(active.value)
+      const existing = docs.value.findIndex(doc => doc.path === payload.path)
+      if (existing >= 0) {
+        activateDoc(existing, target)
+        return
+      }
+      mountDoc(target, payload, false)
+      attach(target)
       log(`导入 ${payload.name}.txt`)
       await refreshFiles()
       scheduleStats()
@@ -1096,6 +1124,7 @@ export const useWorkspace = defineStore('workspace', () => {
     settings,
     fonts,
     files,
+    folders,
     docs,
     paneTabs,
     draggingTab,
@@ -1118,6 +1147,7 @@ export const useWorkspace = defineStore('workspace', () => {
     refreshFiles,
     openFile,
     createNewFile,
+    createFolder,
     closeDoc,
     closeActiveDoc,
     activateDoc,
