@@ -92,10 +92,6 @@ function setLayout(next: Layout): void {
       </svg>
       属性
     </button>
-
-    <button class="toggle" type="button" :class="{ on: ui.outputOpen }" @click="ui.outputOpen = !ui.outputOpen">
-      输出
-    </button>
   </footer>
 </template>
 
@@ -211,29 +207,6 @@ function setLayout(next: Layout): void {
 }
 
 .chip.on {
-  border-color: #cfe0f7;
-  background: var(--fr-primary-soft);
-  color: var(--fr-primary-dark);
-}
-
-.toggle {
-  height: 19px;
-  padding: 0 9px;
-  border: 1px solid var(--fr-border);
-  border-radius: 999px;
-  background: var(--fr-surface);
-  color: var(--fr-muted);
-  font-size: 11px;
-  cursor: pointer;
-  flex: 0 0 auto;
-}
-
-.toggle:hover {
-  border-color: var(--fr-primary);
-  color: var(--fr-primary);
-}
-
-.toggle.on {
   border-color: #cfe0f7;
   background: var(--fr-primary-soft);
   color: var(--fr-primary-dark);

@@ -12,27 +12,17 @@ const hasDoc = computed(() => Boolean(workspace.activeDoc.name))
 
 const formulaGroups: { label: string; items: { label: string; op: string }[] }[] = [
   {
-    label: '汇总',
+    label: '统计',
     items: [
       { label: '求和', op: 'sum' },
       { label: '最大值', op: 'max' },
       { label: '最小值', op: 'min' },
-    ],
-  },
-  {
-    label: '平均',
-    items: [
       { label: '极差', op: 'range' },
       { label: '平均值', op: 'mean' },
       { label: '中位值', op: 'median' },
       { label: '众数', op: 'mode' },
       { label: '几何平均', op: 'geomean' },
       { label: '调和平均', op: 'harmean' },
-    ],
-  },
-  {
-    label: '离散',
-    items: [
       { label: '总体方差', op: 'pvariance' },
       { label: '样本方差', op: 'svariance' },
       { label: '总体标准差', op: 'pstddev' },
