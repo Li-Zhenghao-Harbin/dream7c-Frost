@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 import { registerEditor } from '../composables/editorBridge'
 import { useUi } from '../stores/ui'
@@ -58,12 +58,20 @@ function onKeydown(event: KeyboardEvent): void {
 
 // ------------------------------------------------------------ 拖文件进来分栏
 
-/** 落点：first = 第一组（左/上），second = 第二组（右/下）。 */
-const dropSide = ref<'first' | 'second' | null>(null)
+/**
+ * 落点：单栏时 first = 新的一组在左/上，second = 右/下；
+ * 已分栏时 whole = 整个编辑面就是本组，不再按半区细分。
+ */
+const dropSide = ref<'first' | 'second' | 'whole' | null>(null)
 
+const split = computed(() => workspace.layout !== 'single')
+
+/** 文件栏的 `.txt` 与标签页都按「拖一份文档」处理。 */
 function carriesFile(event: DragEvent): boolean {
   const types = event.dataTransfer?.types
-  return !!types && Array.from(types).includes('application/x-frost-file')
+  if (!types) return false
+  const list = Array.from(types)
+  return list.includes('application/x-frost-file') || list.includes('application/x-frost-doc')
 }
 
 function sideAt(event: DragEvent): 'first' | 'second' {
@@ -75,32 +83,50 @@ function sideAt(event: DragEvent): 'first' | 'second' {
   return ratio < 0.5 ? 'first' : 'second'
 }
 
+/** 目标组：已分栏就是当前这一组，未分栏按落点决定新组。 */
+function targetAt(event: DragEvent): 0 | 1 {
+  if (split.value) return props.pane === 1 ? 1 : 0
+  return sideAt(event) === 'second' ? 1 : 0
+}
+
+// 拖拽经过子元素时 dragleave / dragover 会交替触发，留一点余量避免提示闪断。
+let leaveTimer = 0
+
 function onFileDragOver(event: DragEvent): void {
   if (!carriesFile(event)) return
   event.preventDefault()
   if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
-  dropSide.value = sideAt(event)
+  window.clearTimeout(leaveTimer)
+  dropSide.value = split.value ? 'whole' : sideAt(event)
 }
 
-function onFileDragLeave(event: DragEvent): void {
-  const next = event.relatedTarget as Node | null
-  if (next && (event.currentTarget as HTMLElement).contains(next)) return
-  dropSide.value = null
+function onFileDragLeave(): void {
+  window.clearTimeout(leaveTimer)
+  leaveTimer = window.setTimeout(() => {
+    dropSide.value = null
+  }, 90)
 }
 
 async function onFileDrop(event: DragEvent): Promise<void> {
   if (!carriesFile(event)) return
   event.preventDefault()
-  const side = dropSide.value ?? sideAt(event)
+  window.clearTimeout(leaveTimer)
+  const target = targetAt(event)
   dropSide.value = null
   const data = event.dataTransfer
+  const docId = Number(data?.getData('application/x-frost-doc') || '')
+  if (docId > 0) {
+    workspace.openDocById(docId, target)
+    return
+  }
   const path = data?.getData('application/x-frost-file') || data?.getData('text/plain') || ''
   if (!path) return
-  await workspace.openFile(path, side === 'second' ? 1 : 0)
+  await workspace.openFile(path, target)
 }
 
 const hintClass = computed(() => {
   if (!dropSide.value) return ''
+  if (dropSide.value === 'whole') return 'whole'
   const first = dropSide.value === 'first'
   if (workspace.layout === 'horizontal') return first ? 'top' : 'bottom'
   return first ? 'left' : 'right'
@@ -108,8 +134,35 @@ const hintClass = computed(() => {
 
 const hintLabel = computed(() => {
   if (!dropSide.value) return ''
+  if (dropSide.value === 'whole') {
+    const first = props.pane !== 1
+    if (workspace.layout === 'horizontal') return first ? '在上方打开' : '在下方打开'
+    return first ? '在左侧打开' : '在右侧打开'
+  }
   const map: Record<string, string> = { left: '左侧', right: '右侧', top: '上方', bottom: '下方' }
   return `在${map[hintClass.value]}打开`
+})
+
+/** 拖拽被 Esc 取消或落在页面外时收掉提示，避免整块蓝底留在编辑面上。 */
+function resetHint(): void {
+  window.clearTimeout(leaveTimer)
+  dropSide.value = null
+}
+
+/** 拖到窗口外松手时页面收不到 dragleave，只在 relatedTarget 为空时兜底。 */
+function onWindowDragLeave(event: DragEvent): void {
+  if (event.relatedTarget) return
+  resetHint()
+}
+
+onMounted(() => {
+  window.addEventListener('dragend', resetHint)
+  document.addEventListener('dragleave', onWindowDragLeave)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('dragend', resetHint)
+  document.removeEventListener('dragleave', onWindowDragLeave)
+  window.clearTimeout(leaveTimer)
 })
 </script>
 
@@ -204,6 +257,11 @@ const hintLabel = computed(() => {
 .drop-hint.bottom {
   inset: 50% 0 0 0;
   border-bottom: 0;
+}
+
+/* 已分栏时整个编辑面都是落点，整块描边比半区更贴合「投到这一组」的语义。 */
+.drop-hint.whole {
+  inset: 0;
 }
 
 .editor {

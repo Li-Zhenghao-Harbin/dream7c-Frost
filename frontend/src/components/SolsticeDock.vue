@@ -40,7 +40,8 @@ function run(): void {
   flex-direction: column;
   min-width: 240px;
   max-width: min(600px, 55vw);
-  border-left: 1px solid var(--fr-border);
+  /* 比常规分隔线深一档：右侧面板与编辑区同处白色系，浅线在视觉上会糊成一片。 */
+  border-left: 1px solid var(--fr-border-strong);
   background: var(--fr-bg);
   flex: 0 0 auto;
 }
@@ -80,7 +81,8 @@ function run(): void {
   border: 0;
   outline: none;
   resize: none;
-  background: var(--fr-surface);
+  /* 与编辑面的纯白拉开一档，左侧 1 px 边框才不会看着像一根浮线。 */
+  background: var(--fr-bg);
   color: var(--fr-text);
   font-family: Consolas, "Courier New", "Microsoft YaHei UI", monospace;
   font-size: 12.5px;

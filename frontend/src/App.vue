@@ -343,11 +343,10 @@ onBeforeUnmount(() => {
   background: var(--fr-primary-ring);
 }
 
-/* Solstice 在右侧，拖拽条压在它与编辑区的接缝上 */
+/* Solstice 在右侧，拖拽条整条压在编辑区右缘上，接缝只留面板那 1 px 边框 */
 .sbar {
   width: 5px;
-  margin-left: -3px;
-  margin-right: -3px;
+  margin-left: -5px;
   z-index: 2;
   cursor: col-resize;
   background: transparent;

@@ -44,12 +44,16 @@ function wheel(event: WheelEvent): void {
 
 // ------------------------------------------------------------ 标签拖拽
 
+/** 标签既能在标签栏内换位/跨组，也能当文件拖进编辑面按落点分栏。 */
 function onDragStart(event: DragEvent, index: number): void {
   workspace.draggingTab = index
+  const doc = workspace.docs[index]
   if (event.dataTransfer) {
-    event.dataTransfer.effectAllowed = 'move'
+    // 编辑面按 copy 接收，标签栏按 move 收；两种都允许才不会让落点被浏览器拒绝。
+    event.dataTransfer.effectAllowed = 'copyMove'
     event.dataTransfer.setData('application/x-frost-tab', String(index))
-    event.dataTransfer.setData('text/plain', String(index))
+    event.dataTransfer.setData('application/x-frost-doc', String(doc?.id ?? 0))
+    event.dataTransfer.setData('text/plain', doc?.path || doc?.name || '')
   }
 }
 

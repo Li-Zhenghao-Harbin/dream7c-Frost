@@ -419,6 +419,12 @@ export const useWorkspace = defineStore('workspace', () => {
     }
   }
 
+  /** 把标签拖进编辑面时按文档 id 定位：没落盘的临时文档也能在另一组再开一份。 */
+  function openDocById(id: number, pane?: number): void {
+    const index = docs.value.findIndex(doc => doc.id === id)
+    if (index >= 0) activateDoc(index, pane)
+  }
+
   /** 新建文件落盘到「文件栏里选中的目录」；没选就放工作目录根。 */
   function newFileDir(): string {
     return ui().selectedDir || settings.value.folderPath
@@ -1277,6 +1283,7 @@ export const useWorkspace = defineStore('workspace', () => {
     bootstrap,
     refreshFiles,
     openFile,
+    openDocById,
     createNewFile,
     createFolder,
     closeDoc,
