@@ -12,6 +12,8 @@ export const useUi = defineStore('ui', () => {
   const outputOpen = ref(false)
   const outputHeight = ref(196)
   const solsticeOpen = ref(false)
+  /** Solstice 面板宽度；拖动它与编辑区之间的分隔条调整。 */
+  const solsticeWidth = ref(330)
   const splitRatio = ref(50)
 
   const selected = ref<FileEntry | null>(null)
@@ -70,6 +72,7 @@ export const useUi = defineStore('ui', () => {
     outputOpen,
     outputHeight,
     solsticeOpen,
+    solsticeWidth,
     splitRatio,
     findOpen,
     findMode,

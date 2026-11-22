@@ -88,6 +88,17 @@ function dragOutput(event: MouseEvent): void {
   })
 }
 
+/** Solstice 在右侧，向左拖变宽。 */
+function dragSolstice(event: MouseEvent): void {
+  event.preventDefault()
+  const startX = event.clientX
+  const startWidth = ui.solsticeWidth
+  beginDrag(now => {
+    const max = Math.min(600, window.innerWidth * 0.55)
+    ui.solsticeWidth = clamp(startWidth + startX - now.clientX, 240, max)
+  })
+}
+
 // ------------------------------------------------------------ 快捷键
 
 function typingInField(target: EventTarget | null): boolean {
@@ -247,6 +258,7 @@ onBeforeUnmount(() => {
         </template>
       </div>
 
+      <div v-if="ui.solsticeOpen" class="sbar" role="separator" @mousedown="dragSolstice" />
       <SolsticeDock v-if="ui.solsticeOpen" />
     </div>
 
@@ -328,6 +340,22 @@ onBeforeUnmount(() => {
 }
 
 .vbar:hover {
+  background: var(--fr-primary-ring);
+}
+
+/* Solstice 在右侧，拖拽条压在它与编辑区的接缝上 */
+.sbar {
+  width: 5px;
+  margin-left: -3px;
+  margin-right: -3px;
+  z-index: 2;
+  cursor: col-resize;
+  background: transparent;
+  flex: 0 0 auto;
+  transition: background .12s;
+}
+
+.sbar:hover {
   background: var(--fr-primary-ring);
 }
 

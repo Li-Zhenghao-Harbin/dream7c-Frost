@@ -31,6 +31,23 @@ const rows = computed<TreeRow[]>(() =>
 
 const currentPath = computed(() => workspace.activeDoc.path)
 
+/**
+ * 切换文本框 / 标签后，文件栏的焦点与选中跟着当前文档走。
+ * 否则上一份文件还留着 picked + sel，两个行同时像被选中，但删除只按一批算。
+ */
+watch(currentPath, path => {
+  if (!path) {
+    focused.value = ''
+    return
+  }
+  focused.value = path
+  if (ui.selection.includes(path)) return
+  const hit = workspace.files.find(file => file.path === path)
+  if (!hit) return // 外部文件不在文件栏里，别清掉面板上的选择
+  ui.selection = [path]
+  ui.selected = hit
+})
+
 /** 未保存的文档路径，用来在文件行右侧点一个和标签一致的橙点。 */
 const dirtyPaths = computed(
   () => new Set(workspace.docs.filter(doc => doc.dirty && doc.path).map(doc => doc.path)),

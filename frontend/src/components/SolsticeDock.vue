@@ -11,7 +11,7 @@ function run(): void {
 </script>
 
 <template>
-  <aside class="dock">
+  <aside class="dock" :style="{ width: `${ui.solsticeWidth}px` }">
     <div class="tools">
       <button class="fr-btn primary small" type="button" @click="run">执行</button>
       <button class="fr-btn ghost small" type="button" @click="workspace.script = ''">清空</button>
@@ -38,8 +38,8 @@ function run(): void {
 .dock {
   display: flex;
   flex-direction: column;
-  width: 330px;
-  min-width: 260px;
+  min-width: 240px;
+  max-width: min(600px, 55vw);
   border-left: 1px solid var(--fr-border);
   background: var(--fr-bg);
   flex: 0 0 auto;

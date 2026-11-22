@@ -109,11 +109,16 @@ export function buildFileTree(files: FileEntry[], folders: string[], root: strin
     levelOf(segments)
   }
 
+  const filesSeen = new Set<string>()
   for (const file of files) {
     const segments = relativeSegments(file.path, root)
     if (!segments) continue
     const name = segments.pop()
     if (!name) continue
+    // 防御：同一路径只挂一个节点，列表异常重复时也不会在树里显示两份。
+    const key = file.path.toLowerCase()
+    if (filesSeen.has(key)) continue
+    filesSeen.add(key)
     levelOf(segments).push({
       name: name.replace(/\.txt$/i, ''),
       path: file.path,
@@ -151,8 +156,12 @@ export function searchRows(files: FileEntry[], root: string, keyword: string): T
   const needle = keyword.trim().toLowerCase()
   if (!needle) return []
   const rows: TreeRow[] = []
+  const seen = new Set<string>()
   for (const file of files) {
     if (!file.name.toLowerCase().includes(needle)) continue
+    const key = file.path.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
     const segments = relativeSegments(file.path, root)
     if (!segments) continue
     segments.pop()
