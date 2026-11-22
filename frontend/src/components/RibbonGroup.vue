@@ -4,7 +4,8 @@ defineProps<{ label?: string }>()
 
 <template>
   <div class="ribbon-group">
-    <span v-if="label" class="ribbon-group-label">{{ label }}</span>
+    <!-- 没有标题也保留占位，切换页签时按钮行不会上下跳。 -->
+    <span class="ribbon-group-label" :class="{ ghost: !label }" aria-hidden="true">{{ label }}</span>
     <div class="ribbon-group-grid">
       <slot />
     </div>
@@ -31,6 +32,8 @@ defineProps<{ label?: string }>()
 }
 
 .ribbon-group-label {
+  display: block;
+  height: 11px;
   padding-left: 3px;
   color: var(--fr-faint);
   font-size: 10.5px;
@@ -38,6 +41,10 @@ defineProps<{ label?: string }>()
   letter-spacing: .3px;
   white-space: nowrap;
   user-select: none;
+}
+
+.ribbon-group-label.ghost {
+  visibility: hidden;
 }
 
 .ribbon-group-grid {

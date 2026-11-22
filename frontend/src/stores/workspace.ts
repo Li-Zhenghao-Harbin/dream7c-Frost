@@ -531,10 +531,11 @@ export const useWorkspace = defineStore('workspace', () => {
 
   // ------------------------------------------------------------ 文件操作
 
-  async function importFile(pane?: number): Promise<void> {
+  /** 打开工作目录之外的 `.txt`：原文件不搬动，保存写回原路径。 */
+  async function openExternal(pane?: number): Promise<void> {
     const target = pane ?? active.value
     try {
-      const payload = await api.pickImportFile()
+      const payload = await api.pickOpenFile()
       if (!payload || !payload.path) return
       const existing = docs.value.findIndex(doc => doc.path === payload.path)
       if (existing >= 0) {
@@ -543,8 +544,7 @@ export const useWorkspace = defineStore('workspace', () => {
       }
       mountDoc(target, payload, false)
       attach(target)
-      log(`导入 ${payload.name}.txt`)
-      await refreshFiles()
+      log(`打开 ${payload.name}.txt`)
       scheduleStats()
     } catch (error) {
       fail(error)
@@ -1156,7 +1156,7 @@ export const useWorkspace = defineStore('workspace', () => {
     save,
     saveAs,
     saveAll,
-    importFile,
+    openExternal,
     renameFile,
     deleteFile,
     deleteFiles,

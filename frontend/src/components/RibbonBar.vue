@@ -69,8 +69,17 @@ const formulaGroups: { label: string; items: { label: string; op: string }[] }[]
 
 <template>
   <div class="ribbon">
-    <template v-if="ui.ribbon === 'edit'">
-      <RibbonGroup label="转换">
+    <template v-if="ui.ribbon === 'file'">
+      <RibbonGroup>
+        <RibbonButton label="新建" @click="workspace.createNewFile()" />
+        <RibbonButton label="打开" @click="workspace.openExternal()" />
+        <RibbonButton label="保存" :disabled="!hasDoc" @click="workspace.save()" />
+        <RibbonButton label="另存为" :disabled="!hasDoc" @click="workspace.saveAs()" />
+      </RibbonGroup>
+    </template>
+
+    <template v-else-if="ui.ribbon === 'edit'">
+      <RibbonGroup>
         <RibbonButton label="大写" :disabled="!hasDoc" @click="workspace.transformSelection(workspace.active, t => t.toUpperCase())" />
         <RibbonButton label="小写" :disabled="!hasDoc" @click="workspace.transformSelection(workspace.active, t => t.toLowerCase())" />
         <RibbonButton label="去行首空格" :disabled="!hasDoc" @click="workspace.transformSelection(workspace.active, t => t.replace(/^[ \t]+/gm, ''))" />

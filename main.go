@@ -28,7 +28,7 @@ func main() {
 			Assets: assets,
 		},
 		// 与前端 --fr-bg 同色，窗口缩放时边缘不露白。
-		BackgroundColour: &options.RGBA{R: 245, G: 248, B: 253, A: 1},
+		BackgroundColour: &options.RGBA{R: 250, G: 250, B: 253, A: 1},
 		OnStartup:        app.startup,
 		OnDomReady:       app.domReady,
 		OnShutdown:       app.shutdown,

@@ -37,7 +37,7 @@ export function MoveFile(arg1:string,arg2:string):Promise<model.Document>;
 
 export function OpenExternal(arg1:string):Promise<void>;
 
-export function PickImportFile():Promise<model.Document>;
+export function PickOpenFile():Promise<model.Document>;
 
 export function Quit():Promise<void>;
 

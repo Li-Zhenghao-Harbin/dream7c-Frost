@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { FileEntry } from '../types'
 
-export type RibbonTab = 'edit' | 'formula' | 'data'
+export type RibbonTab = 'file' | 'edit' | 'formula' | 'data'
 export type FindMode = 'find' | 'replace'
 
 export const useUi = defineStore('ui', () => {

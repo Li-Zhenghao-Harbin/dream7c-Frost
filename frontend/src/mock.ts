@@ -200,8 +200,19 @@ export const mock = {
   createTextFile(dir: string): DocPayload {
     return addFile(dir || folder, '新建文件', '')
   },
-  pickImportFile(): DocPayload | null {
-    return null
+  pickOpenFile(): DocPayload | null {
+    // 浏览器里没有系统对话框，返回一份工作目录之外的文件，验证「打开不复制」。
+    const path = 'C:\\Users\\Anthony\\Desktop\\外部摘录.txt'
+    samples['外部摘录'] = samples['外部摘录'] ?? '3 1 4 1 5 9 2 6\n2 7 1 8 2 8 1 8'
+    return {
+      name: '外部摘录',
+      path,
+      content: samples['外部摘录'],
+      encoding: 'UTF-8',
+      size: 32,
+      created: '2026-11-10 08:12:40',
+      modified: '2026-11-20 21:08:05',
+    }
   },
   renameFile(path: string, name: string): DocPayload {
     const entry = state.files.find(f => f.path === path)

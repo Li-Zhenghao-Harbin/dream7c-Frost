@@ -70,8 +70,8 @@ export function OpenExternal(arg1) {
   return window['go']['main']['App']['OpenExternal'](arg1);
 }
 
-export function PickImportFile() {
-  return window['go']['main']['App']['PickImportFile']();
+export function PickOpenFile() {
+  return window['go']['main']['App']['PickOpenFile']();
 }
 
 export function Quit() {

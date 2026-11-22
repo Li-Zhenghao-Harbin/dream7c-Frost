@@ -5,6 +5,7 @@ import FindPanel from './FindPanel.vue'
 const ui = useUi()
 
 const tabs: { key: RibbonTab; label: string }[] = [
+  { key: 'file', label: '文件' },
   { key: 'edit', label: '编辑' },
   { key: 'formula', label: '公式' },
   { key: 'data', label: '数据' },

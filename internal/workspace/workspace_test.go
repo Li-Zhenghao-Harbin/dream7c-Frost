@@ -91,21 +91,6 @@ func TestRenameAndDelete(t *testing.T) {
 	}
 }
 
-func TestImportKeepsContentAndName(t *testing.T) {
-	dir := t.TempDir()
-	src := filepath.Join(t.TempDir(), "外部 数据.txt")
-	if err := os.WriteFile(src, []byte("4 5 6"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	doc, err := Import(dir, src)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if doc.Name != "外部 数据" || doc.Content != "4 5 6" {
-		t.Fatalf("导入结果 %+v", doc)
-	}
-}
-
 func TestListSkipsNonTxt(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "a.txt"), []byte("1"), 0o644)
@@ -194,28 +179,6 @@ func TestCreateNumberedAvoidsConflict(t *testing.T) {
 	}
 	if second.Size != 3 {
 		t.Fatalf("大小 = %d", second.Size)
-	}
-}
-
-func TestImportRenamesOnConflict(t *testing.T) {
-	dir := t.TempDir()
-	src := filepath.Join(t.TempDir(), "数据.txt")
-	if err := os.WriteFile(src, []byte("1 2"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	first, err := Import(dir, src)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if first.Name != "数据" {
-		t.Fatalf("首次导入名 = %q", first.Name)
-	}
-	second, err := Import(dir, src)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if second.Name != "数据 (2)" {
-		t.Fatalf("重名导入名 = %q", second.Name)
 	}
 }
 

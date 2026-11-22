@@ -150,17 +150,20 @@ func (a *App) WriteFile(path, content, encoding string) (model.Document, error) 
 	return workspace.Write(path, content, encoding)
 }
 
-// PickImportFile 选一个外部 .txt 并复制进工作目录。
-func (a *App) PickImportFile() (model.Document, error) {
+// PickOpenFile 选一个外部 .txt 直接打开，原文件留在原地，保存也写回原路径。
+func (a *App) PickOpenFile() (model.Document, error) {
 	path, err := wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
-		Title:            "导入文本文件",
+		Title:            "打开文本文件",
 		DefaultDirectory: a.settings().FolderPath,
 		Filters:          []wailsruntime.FileFilter{{DisplayName: "文本文档 (*.txt)", Pattern: "*.txt"}},
 	})
 	if err != nil || path == "" {
 		return model.Document{}, err
 	}
-	return workspace.Import(a.settings().FolderPath, path)
+	if !workspace.IsTextFile(path) {
+		return model.Document{}, errors.New("只能打开 .txt 文件")
+	}
+	return workspace.Read(path)
 }
 
 // RenameFile 改名。

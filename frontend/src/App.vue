@@ -126,7 +126,7 @@ function onKeydown(event: KeyboardEvent): void {
   }
   if (key === 'o') {
     event.preventDefault()
-    void workspace.importFile()
+    void workspace.openExternal()
     return
   }
   if (key === 'f') {

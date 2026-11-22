@@ -52,7 +52,7 @@ function focus(): void {
       <p>选择一个文件</p>
       <div class="empty-actions">
         <button class="fr-btn" type="button" @click.stop="workspace.createNewFile(pane)">新建</button>
-        <button class="fr-btn" type="button" @click.stop="workspace.importFile(pane)">打开</button>
+        <button class="fr-btn" type="button" @click.stop="workspace.openExternal(pane)">打开</button>
       </div>
     </div>
 

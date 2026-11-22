@@ -261,26 +261,6 @@ func CreateNumbered(folder, rawBase, content string) (model.Document, error) {
 	return Create(folder, candidate, content)
 }
 
-// Import 把外部 .txt 的内容复制进工作目录，沿用源文件名；重名时追加序号。
-func Import(folder, srcPath string) (model.Document, error) {
-	if !strings.EqualFold(filepath.Ext(srcPath), Ext) {
-		return model.Document{}, fmt.Errorf("只能导入 .txt 文件")
-	}
-	content, _, err := textio.Read(srcPath)
-	if err != nil {
-		return model.Document{}, err
-	}
-	base := strings.TrimSuffix(filepath.Base(srcPath), filepath.Ext(srcPath))
-	candidate := base
-	for i := 2; i <= 1000; i++ {
-		if _, statErr := os.Stat(PathFor(folder, candidate)); os.IsNotExist(statErr) {
-			break
-		}
-		candidate = fmt.Sprintf("%s (%d)", base, i)
-	}
-	return Create(folder, candidate, content)
-}
-
 // Rename 只改主名；目标已存在时失败。
 func Rename(oldPath, rawName string) (model.Document, error) {
 	name, err := SanitizeName(rawName)
