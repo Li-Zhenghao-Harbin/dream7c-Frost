@@ -278,6 +278,14 @@ select {
   box-shadow: 0 0 0 3px var(--fr-primary-ring);
 }
 
+.fr-input:disabled,
+.fr-textarea:disabled,
+.fr-select:disabled {
+  background: var(--fr-surface-alt);
+  color: var(--fr-muted);
+  cursor: not-allowed;
+}
+
 .fr-textarea {
   min-height: 88px;
   resize: vertical;

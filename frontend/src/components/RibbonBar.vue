@@ -96,6 +96,7 @@ const formulaGroups: { label: string; items: { label: string; op: string }[] }[]
           v-for="item in group.items"
           :key="item.op"
           :label="item.label"
+          :disabled="!hasDoc"
           @click="workspace.runFormula(item.op)"
         />
       </RibbonGroup>
@@ -112,14 +113,14 @@ const formulaGroups: { label: string; items: { label: string; op: string }[] }[]
         <RibbonButton label="单位矩阵" @click="ui.generateKind = 'identity'" />
       </RibbonGroup>
       <RibbonGroup label="抽样">
-        <RibbonButton label="抽样" @click="ui.sampleOpen = true" />
+        <RibbonButton label="抽样" :disabled="!hasDoc" @click="ui.sampleOpen = true" />
       </RibbonGroup>
       <RibbonGroup label="排序与去重">
-        <RibbonButton label="升序" @click="workspace.transform('sortasc')" />
-        <RibbonButton label="降序" @click="workspace.transform('sortdesc')" />
-        <RibbonButton label="逆序" @click="workspace.transform('reverse')" />
-        <RibbonButton label="乱序" @click="workspace.transform('shuffle')" />
-        <RibbonButton label="去重" @click="workspace.transform('distinct')" />
+        <RibbonButton label="升序" :disabled="!hasDoc" @click="workspace.transform('sortasc')" />
+        <RibbonButton label="降序" :disabled="!hasDoc" @click="workspace.transform('sortdesc')" />
+        <RibbonButton label="逆序" :disabled="!hasDoc" @click="workspace.transform('reverse')" />
+        <RibbonButton label="乱序" :disabled="!hasDoc" @click="workspace.transform('shuffle')" />
+        <RibbonButton label="去重" :disabled="!hasDoc" @click="workspace.transform('distinct')" />
       </RibbonGroup>
     </template>
   </div>

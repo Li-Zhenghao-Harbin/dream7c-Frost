@@ -34,7 +34,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
         <div class="fr-modal-body">
           <slot />
         </div>
-        <div class="fr-modal-foot">
+        <div v-if="$slots.footer" class="fr-modal-foot">
           <slot name="footer" />
         </div>
       </div>

@@ -8,10 +8,9 @@ const workspace = useWorkspace()
 
 const doc = computed(() => workspace.activeDoc)
 const items = computed(() => (workspace.stats.items < 0 ? '—' : String(workspace.stats.items)))
-const state = computed(() => {
-  if (!doc.value.name) return { text: '—', kind: 'idle' }
-  return doc.value.dirty ? { text: '未保存', kind: 'warn' } : { text: '已保存', kind: 'ok' }
-})
+const state = computed(() =>
+  doc.value.dirty ? { text: '未保存', kind: 'warn' } : { text: '已保存', kind: 'ok' },
+)
 
 const layouts: { key: Layout; label: string }[] = [
   { key: 'single', label: '单文档' },
@@ -38,7 +37,6 @@ function setLayout(next: Layout): void {
       <span>{{ doc.encoding || '—' }}</span>
       <span class="pill" :class="state.kind">{{ state.text }}</span>
     </template>
-    <span v-else class="pill idle">未打开文档</span>
 
     <div class="seg" role="group" aria-label="文档布局">
       <button
@@ -147,10 +145,6 @@ function setLayout(next: Layout): void {
 .pill.warn {
   background: var(--fr-warn-soft);
   color: var(--fr-warn);
-}
-
-.pill.idle {
-  color: var(--fr-faint);
 }
 
 .seg {

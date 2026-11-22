@@ -100,7 +100,7 @@ watch(
 </script>
 
 <template>
-  <div class="tabbar" @dragover="onDragOver" @dragleave="onDragLeave" @drop="onDrop">
+  <div v-if="list.length" class="tabbar" @dragover="onDragOver" @dragleave="onDragLeave" @drop="onDrop">
     <div ref="scroller" class="scroller" @wheel="wheel">
       <button
         v-for="item in list"
@@ -128,7 +128,6 @@ watch(
           </svg>
         </span>
       </button>
-      <span v-if="!list.length" class="hint">未打开文档</span>
     </div>
   </div>
 </template>
@@ -233,12 +232,5 @@ watch(
 .close:hover {
   background: var(--fr-primary-soft);
   color: var(--fr-primary-dark);
-}
-
-.hint {
-  margin: 0;
-  padding-left: 2px;
-  color: var(--fr-faint);
-  font-size: 12.5px;
 }
 </style>

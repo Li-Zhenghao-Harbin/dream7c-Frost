@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { useUi } from '../stores/ui'
 import { useWorkspace } from '../stores/workspace'
@@ -32,8 +32,17 @@ const form = ref<GeneratePayload>({
   value: '0',
   rows: 3,
   cols: 3,
-  square: true,
+  square: kind === 'identity',
 })
+
+// 方阵开启后列数恒等于行数，改行数时跟着走；关掉时保留最后一次的列数。
+watch(
+  () => [form.value.square, form.value.rows] as const,
+  ([square, rows]) => {
+    const n = Number(rows)
+    if (square && Number.isFinite(n) && n > 0) form.value.cols = n
+  },
+)
 
 const title = computed(() => titles[kind] ?? '生成数据')
 const isMatrix = computed(() => kind === 'matrix' || kind === 'identity')
