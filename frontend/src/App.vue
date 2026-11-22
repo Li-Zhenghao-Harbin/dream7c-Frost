@@ -222,7 +222,6 @@ onBeforeUnmount(() => {
         <div class="panes" :class="workspace.layout">
           <section
             class="group"
-            :class="{ focused: workspace.layout !== 'single' && workspace.active === 0 }"
             :style="splitStyle[0]"
             @mousedown="workspace.setActive(0)"
           >
@@ -233,7 +232,6 @@ onBeforeUnmount(() => {
             <div class="hbar" :class="workspace.layout" role="separator" @mousedown="dragSplit" />
             <section
               class="group"
-              :class="{ focused: workspace.active === 1 }"
               :style="splitStyle[1]"
               @mousedown="workspace.setActive(1)"
             >
@@ -316,10 +314,6 @@ onBeforeUnmount(() => {
   min-height: 0;
   overflow: hidden;
   background: var(--fr-surface);
-}
-
-.group.focused {
-  box-shadow: inset 0 0 0 1px var(--fr-accent-border);
 }
 
 .vbar {

@@ -46,15 +46,6 @@ async function chooseFolder(): Promise<void> {
   }
 }
 
-async function resetFolder(): Promise<void> {
-  try {
-    const saved = await api.resetFolder()
-    draft.value.folderPath = saved.folderPath
-  } catch {
-    /* 恢复失败时保持原值 */
-  }
-}
-
 /** 主题即时预览：外壳换配色，编辑器也跟着换成新主题的默认色。 */
 function pickTheme(next: ThemeName): void {
   if (draft.value.theme === next) return
@@ -88,7 +79,7 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <BaseModal title="选项" wide @close="close">
+  <BaseModal title="设置" wide @close="close">
     <section class="block">
       <h3 class="head">外观</h3>
       <div class="themes" role="group" aria-label="主题">
@@ -110,7 +101,6 @@ async function submit(): Promise<void> {
       <div class="picker">
         <input class="fr-input" :value="draft.folderPath" readonly />
         <button class="fr-btn" type="button" @click="chooseFolder">选择文件夹</button>
-        <button class="fr-btn ghost" type="button" @click="resetFolder">默认</button>
       </div>
     </section>
 

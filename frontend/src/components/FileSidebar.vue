@@ -31,6 +31,15 @@ const rows = computed<TreeRow[]>(() =>
 
 const currentPath = computed(() => workspace.activeDoc.path)
 
+/** 未保存的文档路径，用来在文件行右侧点一个和标签一致的橙点。 */
+const dirtyPaths = computed(
+  () => new Set(workspace.docs.filter(doc => doc.dirty && doc.path).map(doc => doc.path)),
+)
+
+function isDirty(path: string): boolean {
+  return dirtyPaths.value.has(path)
+}
+
 function dirOf(filePath: string): string {
   const cut = Math.max(filePath.lastIndexOf('\\'), filePath.lastIndexOf('/'))
   return cut > 0 ? filePath.slice(0, cut) : ''
@@ -357,7 +366,9 @@ function onDragStart(event: DragEvent, row: TreeRow): void {
   ui.selectedDir = dirOf(entry.path)
   focused.value = entry.path
   if (event.dataTransfer) {
-    event.dataTransfer.effectAllowed = 'move'
+    // 既能被文件栏内部当作移动，也能被编辑区识别为「打开到这里」。
+    event.dataTransfer.effectAllowed = 'copyMove'
+    event.dataTransfer.setData('application/x-frost-file', entry.path)
     event.dataTransfer.setData('text/plain', dragging.value.join('\n'))
   }
 }
@@ -566,7 +577,10 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
           <path d="M13.5 3.5V8h4.5" stroke-linejoin="round" />
         </svg>
         <span class="row-name">{{ row.node.name }}</span>
-        <span v-if="row.hint" class="row-hint">{{ row.hint }}</span>
+        <span class="tail">
+          <span v-if="row.hint" class="row-hint">{{ row.hint }}</span>
+          <span v-if="!row.node.dir && isDirty(row.node.path)" class="dot" />
+        </span>
       </button>
       <p v-if="!rows.length" class="empty">{{ query.trim() ? '没有匹配' : '没有文件' }}</p>
       <div v-if="dragging.length" class="root-hint">拖到空白处移到工作目录</div>
@@ -751,16 +765,30 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
   white-space: nowrap;
 }
 
-.row-hint {
+.tail {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   margin-left: auto;
+  min-width: 0;
   flex: 0 1 auto;
+}
+
+.row-hint {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding-left: 8px;
   color: var(--fr-faint);
   font-size: 11px;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--fr-warn);
+  flex: 0 0 auto;
 }
 
 .empty {

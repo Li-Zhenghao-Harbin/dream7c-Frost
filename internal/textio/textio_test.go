@@ -3,7 +3,6 @@ package textio
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -82,7 +81,7 @@ func TestRoundTripGB18030(t *testing.T) {
 	}
 }
 
-func TestWriteAtomicKeepsBackup(t *testing.T) {
+func TestWriteAtomicLeavesNoBackup(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "data.txt")
 	if err := WriteText(path, "v1", UTF8); err != nil {
@@ -95,14 +94,10 @@ func TestWriteAtomicKeepsBackup(t *testing.T) {
 	if string(content) != "v2" {
 		t.Fatalf("主文件 = %q", content)
 	}
-	backup, err := os.ReadFile(path + ".bak")
-	if err != nil || string(backup) != "v1" {
-		t.Fatalf("备份 = %q, %v", backup, err)
-	}
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
-		if strings.HasSuffix(e.Name(), ".tmp") {
-			t.Fatalf("残留临时文件: %s", e.Name())
+		if e.Name() != "data.txt" {
+			t.Fatalf("覆盖保存后不应留下额外文件: %s", e.Name())
 		}
 	}
 }

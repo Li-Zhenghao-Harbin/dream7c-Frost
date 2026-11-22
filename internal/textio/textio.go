@@ -1,6 +1,6 @@
 // Package textio 负责文本文件的编码探测与安全落盘。
 //
-// 设计目标：读进来什么编码，写回去还是什么编码；覆盖前先留一份 .bak，
+// 设计目标：读进来什么编码，写回去还是什么编码；覆盖时不额外留备份文件，
 // 写入走「临时文件 + rename」，断电不会留下半截文件。
 package textio
 
@@ -8,7 +8,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"unicode/utf8"
@@ -104,7 +103,7 @@ func Read(path string) (string, Codec, error) {
 	return text, codec, nil
 }
 
-// WriteText 按编码写入文本，保留 .bak 并原子替换。
+// WriteText 按编码写入文本并原子替换；不保留 .bak 备份。
 func WriteText(path, text string, codec Codec) error {
 	data, err := Encode(text, codec)
 	if err != nil {
@@ -143,38 +142,9 @@ func WriteAtomic(path string, data []byte) error {
 		return fmt.Errorf("关闭临时文件失败: %w", err)
 	}
 
-	if _, err := os.Stat(path); err == nil {
-		if err := copyFile(path, path+".bak"); err != nil {
-			os.Remove(tmpName)
-			return fmt.Errorf("备份原文件失败: %w", err)
-		}
-	}
-
 	if err := os.Rename(tmpName, path); err != nil {
 		os.Remove(tmpName)
 		return fmt.Errorf("替换文件失败: %w", err)
 	}
 	return nil
-}
-
-func copyFile(src, dst string) error {
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-
-	out, err := os.Create(dst)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(out, in); err != nil {
-		out.Close()
-		return err
-	}
-	if err := out.Sync(); err != nil {
-		out.Close()
-		return err
-	}
-	return out.Close()
 }

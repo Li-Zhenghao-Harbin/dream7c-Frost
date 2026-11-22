@@ -21,6 +21,9 @@ function isOn(index: number): boolean {
   return workspace.paneIndex[props.pane] === index
 }
 
+/** 分栏时活动组的那条标签用蓝色实心样式，和编辑区的蓝边一起标示数据来源。 */
+const paneActive = computed(() => workspace.layout !== 'single' && workspace.active === props.pane)
+
 function pick(index: number): void {
   workspace.activateDoc(index, props.pane)
 }
@@ -108,6 +111,7 @@ watch(
         class="tab"
         :class="{
           on: isOn(item.index),
+          live: paneActive && isOn(item.index),
           'drop-before': workspace.draggingTab >= 0 && dropAt === item.position,
           'drop-end': workspace.draggingTab >= 0 && dropAt === list.length && item.position === list.length - 1,
         }"
@@ -187,6 +191,12 @@ watch(
   color: var(--fr-primary-dark);
   font-weight: 600;
   box-shadow: var(--fr-shadow);
+}
+
+.tab.on.live {
+  border-color: var(--fr-primary);
+  background: var(--fr-primary-tint);
+  color: var(--fr-primary-dark);
 }
 
 .tab.drop-before {
