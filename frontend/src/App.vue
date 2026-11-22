@@ -12,7 +12,6 @@ import DocTabs from './components/DocTabs.vue'
 import EditorPane from './components/EditorPane.vue'
 import FileSidebar from './components/FileSidebar.vue'
 import GenerateDialog from './components/GenerateDialog.vue'
-import HelpDialog from './components/HelpDialog.vue'
 import NewFolderDialog from './components/NewFolderDialog.vue'
 import OptionDialog from './components/OptionDialog.vue'
 import OutputPanel from './components/OutputPanel.vue'
@@ -262,7 +261,6 @@ onBeforeUnmount(() => {
     <OptionDialog v-if="ui.settingsOpen" />
     <GenerateDialog v-if="ui.generateKind" />
     <SampleDialog v-if="ui.sampleOpen" />
-    <HelpDialog v-if="ui.helpOpen" />
     <AboutDialog v-if="ui.aboutOpen" />
     <CloseGuardDialog v-if="ui.closeGuardOpen" @save="saveAllThenQuit" @discard="discardAndQuit" @cancel="ui.closeGuardOpen = false" />
     <ConfirmDialog />

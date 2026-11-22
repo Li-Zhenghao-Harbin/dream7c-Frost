@@ -40,7 +40,6 @@ export const useUi = defineStore('ui', () => {
   const newFolderDir = ref<string | null>(null)
   const generateKind = ref<string | null>(null)
   const sampleOpen = ref(false)
-  const helpOpen = ref(false)
   const closeGuardOpen = ref(false)
 
   function openFind(mode: FindMode = 'find'): void {
@@ -56,7 +55,6 @@ export const useUi = defineStore('ui', () => {
     newFolderDir.value = null
     generateKind.value = null
     sampleOpen.value = false
-    helpOpen.value = false
   }
 
   return {
@@ -86,7 +84,6 @@ export const useUi = defineStore('ui', () => {
     newFolderDir,
     generateKind,
     sampleOpen,
-    helpOpen,
     closeGuardOpen,
     openFind,
     closeAll,

@@ -15,7 +15,6 @@ function run(): void {
     <div class="tools">
       <button class="fr-btn primary small" type="button" @click="run">执行</button>
       <button class="fr-btn ghost small" type="button" @click="workspace.script = ''">清空</button>
-      <button class="ask" type="button" title="语法" aria-label="语法" @click="ui.helpOpen = true">?</button>
       <span class="spacer" />
       <button class="fr-icon-btn tiny" type="button" title="收起" @click="ui.solsticeOpen = false">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -44,30 +43,6 @@ function run(): void {
   border-left: 1px solid var(--fr-border);
   background: var(--fr-bg);
   flex: 0 0 auto;
-}
-
-.ask {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: 1px solid var(--fr-border);
-  border-radius: 50%;
-  background: transparent;
-  color: var(--fr-muted);
-  font: inherit;
-  font-size: 11.5px;
-  font-weight: 600;
-  line-height: 1;
-  cursor: pointer;
-  flex: 0 0 auto;
-  transition: border-color .13s, color .13s;
-}
-
-.ask:hover {
-  border-color: var(--fr-primary);
-  color: var(--fr-primary);
 }
 
 .spacer {

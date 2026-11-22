@@ -27,7 +27,6 @@ const dialogOpen = computed(
     Boolean(ui.renameFolder) ||
     Boolean(ui.generateKind) ||
     ui.sampleOpen ||
-    ui.helpOpen ||
     ui.closeGuardOpen ||
     confirmState.open,
 )
