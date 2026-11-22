@@ -44,6 +44,14 @@ function syncCaret(event: Event): void {
 function focus(): void {
   workspace.setActive(props.pane)
 }
+
+/** Alt+Enter：把「起-止」/「起-步长-止」直接换成数列。 */
+function onKeydown(event: KeyboardEvent): void {
+  if (event.altKey && event.key === 'Enter') {
+    event.preventDefault()
+    void workspace.quickGenerate(props.pane)
+  }
+}
 </script>
 
 <template>
@@ -69,6 +77,7 @@ function focus(): void {
       autocapitalize="off"
       autocomplete="off"
       @input="onInput"
+      @keydown="onKeydown"
       @click="syncCaret"
       @keyup="syncCaret"
       @select="syncCaret"

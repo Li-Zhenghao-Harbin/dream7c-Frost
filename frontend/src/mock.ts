@@ -135,6 +135,17 @@ function dirOf(path: string): string {
   return cut > 0 ? path.slice(0, cut) : folder
 }
 
+function baseOf(path: string): string {
+  const cut = Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/'))
+  return cut >= 0 ? path.slice(cut + 1) : path
+}
+
+function isUnder(path: string, dir: string): boolean {
+  const p = path.toLowerCase()
+  const d = dir.toLowerCase()
+  return p === d || p.startsWith(`${d}\\`) || p.startsWith(`${d}/`)
+}
+
 export const mock = {
   getBootstrap(): Bootstrap {
     return {
@@ -183,6 +194,40 @@ export const mock = {
     }
     state.folders.push(target)
     return target
+  },
+  renameFolder(path: string, name: string): string {
+    const trimmed = name.trim().replace(/[. ]+$/, '')
+    if (!trimmed) throw new Error('标题不能为空')
+    const target = `${dirOf(path)}\\${trimmed}`
+    if (target.toLowerCase() !== path.toLowerCase() && state.folders.some(f => f.toLowerCase() === target.toLowerCase())) {
+      throw new Error(`已存在同名文件夹：${trimmed}`)
+    }
+    const remap = (value: string) => (isUnder(value, path) ? target + value.slice(path.length) : value)
+    state.folders = state.folders.map(remap)
+    for (const file of state.files) file.path = remap(file.path)
+    return target
+  },
+  duplicateFolder(path: string): string {
+    const parent = dirOf(path)
+    const base = baseOf(path)
+    let name = `${base} - 副本`
+    for (let i = 2; state.folders.some(f => f.toLowerCase() === `${parent}\\${name}`.toLowerCase()); i += 1) {
+      name = `${base} - 副本 (${i})`
+    }
+    const target = `${parent}\\${name}`
+    const dirs = state.folders.filter(f => isUnder(f, path)).map(f => target + f.slice(path.length))
+    state.folders = [...state.folders, target, ...dirs]
+    const copies = state.files.filter(f => isUnder(f.path, path)).map(f => {
+      const copyName = `${f.name} - 副本`
+      samples[copyName] = samples[f.name] ?? ''
+      return { ...f, name: copyName, path: target + f.path.slice(path.length) }
+    })
+    state.files = [...state.files, ...copies]
+    return target
+  },
+  deleteFolder(path: string): void {
+    state.folders = state.folders.filter(f => !isUnder(f, path))
+    state.files = state.files.filter(f => !isUnder(f.path, path))
   },
   readFile(path: string): DocPayload {
     return docOf(path)
@@ -364,6 +409,29 @@ export const mock = {
       return ok('生成矩阵', lines.join('\n'), 'matrix')
     }
     return { ok: false, label: '生成数据', kind: '', text: '', values: null, detail: '浏览器预览只支持数列与矩阵' }
+  },
+  quickGenerate(text: string): ComputeResult {
+    const bad = (detail: string): ComputeResult => ({ ok: false, label: '快速生成', kind: '', text: '', values: null, detail })
+    const parts = text.trim().split('-').map(part => part.trim())
+    if (parts.length !== 2 && parts.length !== 3) return bad('格式应为「起-止」或「起-步长-止」')
+    if (parts.some(part => part === '' || !Number.isFinite(Number(part)))) return bad('格式里只能是数字')
+    const nums = parts.map(Number)
+    const start = nums[0]
+    const end = nums[nums.length - 1]
+    const step = nums.length === 3 ? Math.abs(nums[1]) : 1
+    if (step === 0) return bad('步长不能为 0')
+    const asc = start < end
+    const delta = asc ? step : -step
+    const out: string[] = []
+    for (let value = start; ; value += delta) {
+      out.push(fmt(value))
+      if (Math.abs(value - end) < 1e-12) break
+      if (out.length >= 100000) return bad('快速生成最多 100000 项')
+      const next = value + delta
+      if (asc && next > end + 1e-12) break
+      if (!asc && next < end - 1e-12) break
+    }
+    return ok('快速生成', out.join(state.settings.generateSeparator), 'list')
   },
   sampleData(): ComputeResult {
     return { ok: false, label: '随机抽样', kind: '', text: '', values: null, detail: '浏览器预览不支持抽样' }

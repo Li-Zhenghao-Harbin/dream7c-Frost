@@ -264,3 +264,85 @@ func TestSanitizeFolderNameKeepsExtension(t *testing.T) {
 		t.Error("空名应失败")
 	}
 }
+
+func TestRenameAndDeleteFolder(t *testing.T) {
+	root := t.TempDir()
+	sub, err := CreateFolder(root, "资料")
+	if err != nil {
+		t.Fatal(err)
+	}
+	nested, err := CreateFolder(sub, "2026")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Create(nested, "a", "1 2"); err != nil {
+		t.Fatal(err)
+	}
+
+	renamed, err := RenameFolder(sub, " 档案 ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(renamed) != "档案" {
+		t.Fatalf("重命名结果 = %q", renamed)
+	}
+	if _, err := os.Stat(filepath.Join(renamed, "2026", "a.txt")); err != nil {
+		t.Fatalf("子目录内容应随目录一起改名: %v", err)
+	}
+	if _, err := os.Stat(sub); !os.IsNotExist(err) {
+		t.Fatal("旧目录应不存在")
+	}
+	if again, err := RenameFolder(renamed, "档案"); err != nil || again != renamed {
+		t.Fatalf("同名重命名应原样返回: %q %v", again, err)
+	}
+	if _, err := CreateFolder(root, "2026"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RenameFolder(renamed, "2026"); err == nil {
+		t.Fatal("与工作目录里已有的文件夹重名应失败")
+	}
+	if err := DeleteFolder(renamed); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(renamed); !os.IsNotExist(err) {
+		t.Fatal("目录应被删除")
+	}
+	if err := DeleteFolder(filepath.Join(root, "不存在")); err != nil {
+		t.Fatalf("删除不存在的目录应视为成功: %v", err)
+	}
+}
+
+func TestDuplicateFolder(t *testing.T) {
+	root := t.TempDir()
+	src, err := CreateFolder(root, "数据")
+	if err != nil {
+		t.Fatal(err)
+	}
+	nested, err := CreateFolder(src, "2026")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(nested, "x.txt"), []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	dup, err := DuplicateFolder(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(dup) != "数据 - 副本" {
+		t.Fatalf("副本名 = %q", filepath.Base(dup))
+	}
+	data, err := os.ReadFile(filepath.Join(dup, "2026", "x.txt"))
+	if err != nil || string(data) != "hello" {
+		t.Fatalf("副本内容 = %q %v", data, err)
+	}
+
+	again, err := DuplicateFolder(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(again) != "数据 - 副本 (2)" {
+		t.Fatalf("第二个副本名 = %q", filepath.Base(again))
+	}
+}

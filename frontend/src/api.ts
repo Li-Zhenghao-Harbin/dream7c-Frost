@@ -51,6 +51,18 @@ export const api = {
     return isDesktop ? invoke(() => bind.CreateFolder(parent, name)) : pick(mock.createFolder(parent, name))
   },
 
+  renameFolder(path: string, name: string): Promise<string> {
+    return isDesktop ? invoke(() => bind.RenameFolder(path, name)) : pick(mock.renameFolder(path, name))
+  },
+
+  duplicateFolder(path: string): Promise<string> {
+    return isDesktop ? invoke(() => bind.DuplicateFolder(path)) : pick(mock.duplicateFolder(path))
+  },
+
+  deleteFolder(path: string): Promise<void> {
+    return isDesktop ? invoke(() => bind.DeleteFolder(path)) : pick(mock.deleteFolder(path))
+  },
+
   setFileOrder(dir: string, names: string[]): Promise<void> {
     return isDesktop ? invoke(() => bind.SetFileOrder(dir, names)) : pick(mock.setFileOrder(dir, names))
   },
@@ -117,6 +129,10 @@ export const api = {
 
   generateData(payload: GeneratePayload): Promise<ComputeResult> {
     return isDesktop ? invoke(() => bind.GenerateData(payload)) : pick(mock.generateData(payload))
+  },
+
+  quickGenerate(text: string): Promise<ComputeResult> {
+    return isDesktop ? invoke(() => bind.QuickGenerate(text)) : pick(mock.quickGenerate(text))
   },
 
   sampleData(text: string, size: number, repeat: boolean): Promise<ComputeResult> {

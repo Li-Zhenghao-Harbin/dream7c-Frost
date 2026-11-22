@@ -225,3 +225,65 @@ func generateIdentity(req GenerateRequest) (Generated, error) {
 	}
 	return Generated{Kind: "matrix", Matrix: m}, nil
 }
+
+// maxQuickItems 是行内快速生成的上限：结果直接写回编辑区，太大界面会卡住。
+const maxQuickItems = 100_000
+
+// QuickSequence 解析「起-止」或「起-步长-止」，展开成等差数列。
+//
+// 步长取绝对值，方向由起止决定；不越过终点，正好落在终点时包含终点：
+//
+//	1-2-10  → 1 3 5 7 9
+//	10-3-1  → 10 7 4 1
+//	2-5     → 2 3 4 5
+func QuickSequence(expr string) ([]decimal.Decimal, error) {
+	parts := strings.Split(strings.TrimSpace(expr), "-")
+	if len(parts) != 2 && len(parts) != 3 {
+		return nil, errors.New("格式应为「起-止」或「起-步长-止」")
+	}
+	nums := make([]decimal.Decimal, len(parts))
+	for i, part := range parts {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			return nil, errors.New("格式应为「起-止」或「起-步长-止」")
+		}
+		value, err := num.Parse(part)
+		if err != nil {
+			return nil, fmt.Errorf("%q 不是数字", part)
+		}
+		nums[i] = value
+	}
+
+	start, end := nums[0], nums[len(nums)-1]
+	step := decimal.NewFromInt(1)
+	if len(nums) == 3 {
+		step = nums[1].Abs()
+		if step.IsZero() {
+			return nil, errors.New("步长不能为 0")
+		}
+	}
+	ascending := start.LessThan(end)
+	delta := step
+	if !ascending {
+		delta = step.Neg()
+	}
+
+	out := make([]decimal.Decimal, 0, 16)
+	for value := start; ; value = value.Add(delta) {
+		out = append(out, value)
+		if value.Equal(end) {
+			break
+		}
+		if len(out) >= maxQuickItems {
+			return nil, fmt.Errorf("快速生成最多 %d 项", maxQuickItems)
+		}
+		next := value.Add(delta)
+		if ascending && next.GreaterThan(end) {
+			break
+		}
+		if !ascending && next.LessThan(end) {
+			break
+		}
+	}
+	return out, nil
+}

@@ -34,6 +34,8 @@ export const useUi = defineStore('ui', () => {
   const settingsOpen = ref(false)
   const aboutOpen = ref(false)
   const renameTarget = ref<FileEntry | null>(null)
+  /** 右键文件夹触发的重命名；与 renameTarget 二选一。 */
+  const renameFolder = ref<string | null>(null)
   /** 新建文件夹的目标父目录；null 表示没有打开输入框。 */
   const newFolderDir = ref<string | null>(null)
   const generateKind = ref<string | null>(null)
@@ -50,6 +52,7 @@ export const useUi = defineStore('ui', () => {
     settingsOpen.value = false
     aboutOpen.value = false
     renameTarget.value = null
+    renameFolder.value = null
     newFolderDir.value = null
     generateKind.value = null
     sampleOpen.value = false
@@ -79,6 +82,7 @@ export const useUi = defineStore('ui', () => {
     settingsOpen,
     aboutOpen,
     renameTarget,
+    renameFolder,
     newFolderDir,
     generateKind,
     sampleOpen,

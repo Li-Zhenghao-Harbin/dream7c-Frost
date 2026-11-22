@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -124,6 +125,51 @@ func (a *App) ListFolders() ([]string, error) {
 func (a *App) CreateFolder(parent, name string) (string, error) {
 	folder := workspace.ResolveFolder(a.settings().FolderPath, parent)
 	return workspace.CreateFolder(folder, name)
+}
+
+// RenameFolder 重命名工作目录内的子文件夹，返回新路径。
+func (a *App) RenameFolder(path, name string) (string, error) {
+	target, err := a.folderTarget(path)
+	if err != nil {
+		return "", err
+	}
+	return workspace.RenameFolder(target, name)
+}
+
+// DuplicateFolder 递归复制一个子文件夹，返回副本路径。
+func (a *App) DuplicateFolder(path string) (string, error) {
+	target, err := a.folderTarget(path)
+	if err != nil {
+		return "", err
+	}
+	return workspace.DuplicateFolder(target)
+}
+
+// DeleteFolder 递归删除子文件夹；前端负责二次确认。
+func (a *App) DeleteFolder(path string) error {
+	target, err := a.folderTarget(path)
+	if err != nil {
+		return err
+	}
+	return workspace.DeleteFolder(target)
+}
+
+// folderTarget 把路径收敛到工作目录内的子文件夹：根目录与目录外路径一律拒绝。
+func (a *App) folderTarget(path string) (string, error) {
+	root := filepath.Clean(a.settings().FolderPath)
+	target := filepath.Clean(strings.TrimSpace(path))
+	if target == "" {
+		return "", errors.New("没有指定文件夹")
+	}
+	rel, err := filepath.Rel(root, target)
+	if err != nil || rel == "." || rel == ".." || filepath.IsAbs(rel) || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", errors.New("只能操作工作目录内的子文件夹")
+	}
+	info, statErr := os.Stat(target)
+	if statErr != nil || !info.IsDir() {
+		return "", fmt.Errorf("文件夹不存在: %s", filepath.Base(target))
+	}
+	return target, nil
 }
 
 // CreateTextFile 在指定目录（默认工作目录）直接建一个空 .txt，重名自动编号。
@@ -387,6 +433,22 @@ func (a *App) GenerateData(req GenerateRequest) (model.ComputeResult, error) {
 	default:
 		return model.ComputeResult{OK: true, Label: "生成数据", Kind: "text", Text: generated.Text}, nil
 	}
+}
+
+// QuickGenerate 把编辑区里的「起-止」或「起-步长-止」展开成数列，供 Alt+Enter 直接替换。
+func (a *App) QuickGenerate(text string) (model.ComputeResult, error) {
+	list, err := compute.QuickSequence(text)
+	if err != nil {
+		return model.ComputeResult{OK: false, Label: "快速生成", Detail: err.Error()}, nil
+	}
+	display := a.display()
+	return model.ComputeResult{
+		OK:     true,
+		Label:  "快速生成",
+		Kind:   "list",
+		Text:   display.Numbers(list),
+		Values: formatAll(list, display.Decimals),
+	}, nil
 }
 
 // SampleRequest 是抽样入参。

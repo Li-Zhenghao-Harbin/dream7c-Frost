@@ -278,3 +278,35 @@ func TestDisplayMatrix(t *testing.T) {
 		t.Fatal("矩阵应换行")
 	}
 }
+
+func TestQuickSequence(t *testing.T) {
+	d := Display{Separator: " ", Decimals: 10}
+	ok := map[string]string{
+		"1-2-10":      "1 3 5 7 9",
+		"10-3-1":      "10 7 4 1",
+		"2-5":         "2 3 4 5",
+		"5-2":         "5 4 3 2",
+		"1-4-10":      "1 5 9",
+		"0.5-0.5-2":   "0.5 1 1.5 2",
+		"1-1":         "1",
+		"1-1-1":       "1",
+		" 1 - 2 - 7 ": "1 3 5 7",
+	}
+	for expr, want := range ok {
+		list, err := QuickSequence(expr)
+		if err != nil {
+			t.Errorf("QuickSequence(%q) 报错: %v", expr, err)
+			continue
+		}
+		if got := d.Numbers(list); got != want {
+			t.Errorf("QuickSequence(%q) = %q, want %q", expr, got, want)
+		}
+	}
+
+	bad := []string{"", "1", "1-2-3-4", "a-b", "1--2", "1-0-10", "1-2-"}
+	for _, expr := range bad {
+		if _, err := QuickSequence(expr); err == nil {
+			t.Errorf("QuickSequence(%q) 应当失败", expr)
+		}
+	}
+}

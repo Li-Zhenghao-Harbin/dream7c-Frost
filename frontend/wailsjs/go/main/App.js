@@ -34,8 +34,16 @@ export function DeleteFile(arg1) {
   return window['go']['main']['App']['DeleteFile'](arg1);
 }
 
+export function DeleteFolder(arg1) {
+  return window['go']['main']['App']['DeleteFolder'](arg1);
+}
+
 export function DuplicateFile(arg1) {
   return window['go']['main']['App']['DuplicateFile'](arg1);
+}
+
+export function DuplicateFolder(arg1) {
+  return window['go']['main']['App']['DuplicateFolder'](arg1);
 }
 
 export function FolderName(arg1) {
@@ -74,6 +82,10 @@ export function PickOpenFile() {
   return window['go']['main']['App']['PickOpenFile']();
 }
 
+export function QuickGenerate(arg1) {
+  return window['go']['main']['App']['QuickGenerate'](arg1);
+}
+
 export function Quit() {
   return window['go']['main']['App']['Quit']();
 }
@@ -84,6 +96,10 @@ export function ReadFile(arg1) {
 
 export function RenameFile(arg1, arg2) {
   return window['go']['main']['App']['RenameFile'](arg1, arg2);
+}
+
+export function RenameFolder(arg1, arg2) {
+  return window['go']['main']['App']['RenameFolder'](arg1, arg2);
 }
 
 export function ResetFolder() {

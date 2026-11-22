@@ -257,7 +257,7 @@ onBeforeUnmount(() => {
 
     <PropsPopover v-if="ui.propsOpen" />
 
-    <RenameDialog v-if="ui.renameTarget" />
+    <RenameDialog v-if="ui.renameTarget || ui.renameFolder" />
     <NewFolderDialog v-if="ui.newFolderDir !== null" />
     <OptionDialog v-if="ui.settingsOpen" />
     <GenerateDialog v-if="ui.generateKind" />

@@ -205,6 +205,100 @@ func CreateFolder(parent, rawName string) (string, error) {
 	return target, nil
 }
 
+// RenameFolder 只改目录名；目标已存在时报错。
+func RenameFolder(path, rawName string) (string, error) {
+	name, err := SanitizeFolderName(rawName)
+	if err != nil {
+		return "", err
+	}
+	current := filepath.Clean(path)
+	info, err := os.Stat(current)
+	if err != nil || !info.IsDir() {
+		return "", fmt.Errorf("文件夹不存在: %s", filepath.Base(current))
+	}
+	target := filepath.Join(filepath.Dir(current), name)
+	if strings.EqualFold(target, current) {
+		return current, nil
+	}
+	if _, err := os.Stat(target); err == nil {
+		return "", fmt.Errorf("已存在同名文件夹：%s", name)
+	}
+	if err := os.Rename(current, target); err != nil {
+		return "", fmt.Errorf("重命名失败: %w", err)
+	}
+	return target, nil
+}
+
+// maxDuplicateFolderFiles 限制一次复制的文件数，误点整盘资料时不至于卡死。
+const maxDuplicateFolderFiles = 10_000
+
+// DuplicateFolder 递归复制整个目录为「名称 - 副本」，重名时递增序号。
+// 符号链接不跟随，复制失败时清掉写了一半的目标目录。
+func DuplicateFolder(path string) (string, error) {
+	current := filepath.Clean(path)
+	info, err := os.Stat(current)
+	if err != nil || !info.IsDir() {
+		return "", fmt.Errorf("文件夹不存在: %s", filepath.Base(current))
+	}
+	parent := filepath.Dir(current)
+	base := filepath.Base(current)
+	target := ""
+	for i := 1; i <= 1000; i++ {
+		name := base + " - 副本"
+		if i > 1 {
+			name = fmt.Sprintf("%s - 副本 (%d)", base, i)
+		}
+		candidate := filepath.Join(parent, name)
+		if _, err := os.Stat(candidate); os.IsNotExist(err) {
+			target = candidate
+			break
+		}
+	}
+	if target == "" {
+		return "", fmt.Errorf("副本名称已用尽: %s", base)
+	}
+
+	copied := 0
+	walkErr := filepath.WalkDir(current, func(src string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(current, src)
+		if err != nil {
+			return err
+		}
+		dst := filepath.Join(target, rel)
+		if entry.IsDir() {
+			return os.MkdirAll(dst, 0o755)
+		}
+		if entry.Type()&fs.ModeSymlink != 0 {
+			return nil
+		}
+		copied++
+		if copied > maxDuplicateFolderFiles {
+			return fmt.Errorf("文件夹内文件过多（上限 %d 个）", maxDuplicateFolderFiles)
+		}
+		data, err := os.ReadFile(src)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(dst, data, 0o644)
+	})
+	if walkErr != nil {
+		_ = os.RemoveAll(target)
+		return "", fmt.Errorf("复制文件夹失败: %w", walkErr)
+	}
+	return target, nil
+}
+
+// DeleteFolder 递归删除目录；不存在视为已删除。
+func DeleteFolder(path string) error {
+	if err := os.RemoveAll(filepath.Clean(path)); err != nil {
+		return fmt.Errorf("删除文件夹失败: %w", err)
+	}
+	return nil
+}
+
 // PathFor 返回「目录\主名.txt」。
 func PathFor(folder, name string) string {
 	return filepath.Join(folder, name+Ext)

@@ -10,10 +10,10 @@ const ui = useUi()
 const workspace = useWorkspace()
 
 const query = ref('')
-/** 右键菜单：文件行给整组文件操作，目录行/空白处只给新建。 */
+/** 右键菜单：文件行给整组文件操作，文件夹行给目录操作，空白处只给新建。 */
 type MenuState =
   | { kind: 'file'; entry: FileEntry; x: number; y: number }
-  | { kind: 'dir'; dir: string; x: number; y: number }
+  | { kind: 'dir'; dir: string; root: boolean; x: number; y: number }
 const menu = ref<MenuState | null>(null)
 const listEl = ref<HTMLElement | null>(null)
 const collapsed = ref<Set<string>>(new Set())
@@ -135,11 +135,11 @@ function openMenu(event: MouseEvent, entry: FileEntry): void {
   menu.value = { kind: 'file', entry, ...menuPos(event, 330) }
 }
 
-function openDirMenu(event: MouseEvent, dir: string): void {
-  menu.value = { kind: 'dir', dir, ...menuPos(event, 92) }
+function openDirMenu(event: MouseEvent, dir: string, root = false): void {
+  menu.value = { kind: 'dir', dir, root, ...menuPos(event, root ? 92 : 306) }
 }
 
-/** 行上的右键：文件行给文件菜单，文件夹行给「在此新建」。 */
+/** 行上的右键：文件行给文件菜单，文件夹行给目录菜单。 */
 function onRowMenu(event: MouseEvent, row: TreeRow): void {
   event.preventDefault()
   event.stopPropagation()
@@ -162,7 +162,7 @@ function openBlankMenu(event: MouseEvent): void {
   ui.selectedDir = workspace.settings.folderPath
   ui.selection = []
   ui.selected = null
-  openDirMenu(event, workspace.settings.folderPath)
+  openDirMenu(event, workspace.settings.folderPath, true)
 }
 
 /** 展开目标目录的整条路径，免得新建的东西落在折叠的目录里看不见。 */
@@ -200,6 +200,31 @@ function newFolderHere(dir: string): void {
 
 function closeMenu(): void {
   menu.value = null
+}
+
+function renameFolderHere(dir: string): void {
+  closeMenu()
+  ui.renameFolder = dir
+}
+
+async function duplicateFolderHere(dir: string): Promise<void> {
+  closeMenu()
+  await workspace.duplicateFolder(dir)
+}
+
+async function deleteFolderHere(dir: string): Promise<void> {
+  closeMenu()
+  await workspace.deleteFolder(dir)
+}
+
+async function copyFolderPathHere(dir: string): Promise<void> {
+  closeMenu()
+  await workspace.copyFolderPath(dir)
+}
+
+async function revealFolderHere(dir: string): Promise<void> {
+  closeMenu()
+  await workspace.revealFolder(dir)
 }
 
 function act(action: 'open' | 'save' | 'saveAs' | 'rename' | 'delete' | 'duplicate' | 'reveal' | 'path'): void {
@@ -564,6 +589,15 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
         <template v-else>
           <button type="button" @click="newFileHere(menu.dir)">新建文件</button>
           <button type="button" @click="newFolderHere(menu.dir)">新建文件夹</button>
+          <template v-if="!menu.root">
+            <span class="ctx-sep" />
+            <button type="button" @click="renameFolderHere(menu.dir)">重命名</button>
+            <button type="button" @click="duplicateFolderHere(menu.dir)">复制副本</button>
+            <button type="button" @click="copyFolderPathHere(menu.dir)">复制路径</button>
+            <button type="button" @click="revealFolderHere(menu.dir)">定位</button>
+            <span class="ctx-sep" />
+            <button class="danger" type="button" @click="deleteFolderHere(menu.dir)">删除</button>
+          </template>
         </template>
       </div>
     </Teleport>

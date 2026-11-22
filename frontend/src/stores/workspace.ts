@@ -699,6 +699,100 @@ export const useWorkspace = defineStore('workspace', () => {
     }
   }
 
+  // ------------------------------------------------------------ 文件夹
+
+  function pathUnder(path: string, dir: string): boolean {
+    const p = path.toLowerCase()
+    const d = dir.toLowerCase()
+    return p === d || p.startsWith(`${d}\\`) || p.startsWith(`${d}/`)
+  }
+
+  function folderName(dir: string): string {
+    const cut = Math.max(dir.lastIndexOf('\\'), dir.lastIndexOf('/'))
+    return cut >= 0 ? dir.slice(cut + 1) : dir
+  }
+
+  /** 改目录名后，目录里所有文档的 path 一起搬过去，保存仍落在新位置。 */
+  async function renameFolder(dir: string, name: string): Promise<void> {
+    try {
+      const next = await api.renameFolder(dir, name)
+      for (const doc of docs.value) {
+        if (pathUnder(doc.path, dir)) doc.path = next + doc.path.slice(dir.length)
+      }
+      if (pathUnder(ui().selectedDir, dir)) ui().selectedDir = next + ui().selectedDir.slice(dir.length)
+      if (ui().selection.some(path => pathUnder(path, dir))) {
+        ui().selection = ui().selection.map(path => (pathUnder(path, dir) ? next + path.slice(dir.length) : path))
+      }
+      const picked = ui().selected
+      if (picked && pathUnder(picked.path, dir)) {
+        ui().selected = { ...picked, path: next + picked.path.slice(dir.length) }
+      }
+      log(`重命名文件夹 ${folderName(dir)} → ${name}`)
+      ui().renameFolder = null
+      await refreshFiles()
+    } catch (error) {
+      fail(error)
+    }
+  }
+
+  async function duplicateFolder(dir: string): Promise<void> {
+    try {
+      const next = await api.duplicateFolder(dir)
+      log(`复制文件夹 ${folderName(dir)} → ${folderName(next)}`)
+      await refreshFiles()
+      toast('已创建文件夹副本')
+    } catch (error) {
+      fail(error)
+    }
+  }
+
+  /** 删目录连同里面全部文件；标签、选中项、当前目录一起收拾干净。 */
+  async function deleteFolder(dir: string): Promise<void> {
+    const inside = files.value.filter(entry => pathUnder(entry.path, dir))
+    const label = folderName(dir)
+    const ok = await askConfirm({
+      title: '确认删除文件夹？',
+      message: inside.length
+        ? `文件夹「${label}」及其中 ${inside.length} 个文件将被永久删除。`
+        : `文件夹「${label}」将被永久删除。`,
+      confirmText: '删除',
+      danger: true,
+    })
+    if (!ok) return
+    try {
+      await api.deleteFolder(dir)
+      const opened = docs.value
+        .map((doc, index) => (pathUnder(doc.path, dir) ? index : -1))
+        .filter(index => index >= 0)
+        .sort((a, b) => b - a)
+      for (const index of opened) removeDoc(index)
+      if (pathUnder(ui().selectedDir, dir)) {
+        const cut = Math.max(dir.lastIndexOf('\\'), dir.lastIndexOf('/'))
+        ui().selectedDir = cut > 0 ? dir.slice(0, cut) : settings.value.folderPath
+      }
+      ui().selection = []
+      ui().selected = null
+      log(`删除文件夹 ${label}`)
+      await refreshFiles()
+      scheduleStats()
+    } catch (error) {
+      fail(error)
+    }
+  }
+
+  async function copyFolderPath(dir: string): Promise<void> {
+    await api.setClipboardText(dir)
+    toast('路径已复制')
+  }
+
+  async function revealFolder(dir: string): Promise<void> {
+    try {
+      await api.reveal(dir)
+    } catch (error) {
+      fail(error)
+    }
+  }
+
   // ------------------------------------------------------------ 编辑
 
   function trimHistory(doc: DocState): void {
@@ -832,6 +926,43 @@ export const useWorkspace = defineStore('workspace', () => {
     if (!el) return
     el.focus()
     el.select()
+  }
+
+  /** Alt+Enter：把选区（没有选区就取当前行）里的「起-止」「起-步长-止」换成数列。 */
+  async function quickGenerate(pane?: number): Promise<void> {
+    const target = pane ?? active.value
+    const index = paneIndex.value[target]
+    if (index < 0) {
+      toast('先打开一个文档', 'error')
+      return
+    }
+    const doc = docs.value[index]
+    const sel = selectionOf(target)
+    let start = sel.start
+    let end = sel.end
+    if (start === end) {
+      start = doc.content.lastIndexOf('\n', Math.max(0, start - 1)) + 1
+      const lineEnd = doc.content.indexOf('\n', start)
+      end = lineEnd < 0 ? doc.content.length : lineEnd
+    }
+    while (start < end && /\s/.test(doc.content[start])) start += 1
+    while (end > start && /\s/.test(doc.content[end - 1])) end -= 1
+    const expr = doc.content.slice(start, end)
+    if (!expr) {
+      toast('先选中或输入「起-止」或「起-步长-止」', 'error')
+      return
+    }
+    try {
+      const result = await api.quickGenerate(expr)
+      if (!result.ok) {
+        toast(result.detail || '无法识别数列表达式', 'error')
+        return
+      }
+      replaceRange(target, start, end, result.text)
+      log(`快速生成 ${expr} → ${result.text.length > 80 ? `${result.text.slice(0, 80)}…` : result.text}`)
+    } catch (error) {
+      fail(error)
+    }
   }
 
   function transformSelection(pane: number, transform: (text: string) => string): void {
@@ -1166,6 +1297,11 @@ export const useWorkspace = defineStore('workspace', () => {
     duplicateFile,
     reveal,
     copyPath,
+    renameFolder,
+    duplicateFolder,
+    deleteFolder,
+    copyFolderPath,
+    revealFolder,
     onInput,
     undo,
     redo,
@@ -1174,6 +1310,7 @@ export const useWorkspace = defineStore('workspace', () => {
     paste,
     deleteSelection,
     selectAll,
+    quickGenerate,
     transformSelection,
     setLayout,
     setActive,

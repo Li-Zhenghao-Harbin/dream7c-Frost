@@ -19,7 +19,11 @@ export function CreateTextFile(arg1:string):Promise<model.Document>;
 
 export function DeleteFile(arg1:string):Promise<void>;
 
+export function DeleteFolder(arg1:string):Promise<void>;
+
 export function DuplicateFile(arg1:string):Promise<model.Document>;
+
+export function DuplicateFolder(arg1:string):Promise<string>;
 
 export function FolderName(arg1:string):Promise<string>;
 
@@ -39,11 +43,15 @@ export function OpenExternal(arg1:string):Promise<void>;
 
 export function PickOpenFile():Promise<model.Document>;
 
+export function QuickGenerate(arg1:string):Promise<model.ComputeResult>;
+
 export function Quit():Promise<void>;
 
 export function ReadFile(arg1:string):Promise<model.Document>;
 
 export function RenameFile(arg1:string,arg2:string):Promise<model.Document>;
+
+export function RenameFolder(arg1:string,arg2:string):Promise<string>;
 
 export function ResetFolder():Promise<model.Settings>;
 

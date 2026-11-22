@@ -21,7 +21,7 @@ function close(): void {
     </div>
 
     <p class="copyright">总设计师 | 李正浩</p>
-    <p class="copyright">版权所有 © 2021-2026 柒幻工作室</p>
+    <p class="copyright">版权所有 © 2019-2026 柒幻工作室</p>
   </BaseModal>
 </template>
 
