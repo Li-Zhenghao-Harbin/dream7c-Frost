@@ -143,6 +143,7 @@ export namespace model {
 	
 	export class FileEntry {
 	    name: string;
+	    ext: string;
 	    path: string;
 	    size: number;
 	    created: string;
@@ -155,6 +156,7 @@ export namespace model {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.name = source["name"];
+	        this.ext = source["ext"];
 	        this.path = source["path"];
 	        this.size = source["size"];
 	        this.created = source["created"];
@@ -259,6 +261,7 @@ export namespace model {
 	}
 	export class Document {
 	    name: string;
+	    ext: string;
 	    path: string;
 	    content: string;
 	    encoding: string;
@@ -273,6 +276,7 @@ export namespace model {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.name = source["name"];
+	        this.ext = source["ext"];
 	        this.path = source["path"];
 	        this.content = source["content"];
 	        this.encoding = source["encoding"];

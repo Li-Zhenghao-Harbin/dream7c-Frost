@@ -1,5 +1,8 @@
 export interface FileEntry {
+  /** 完整文件名，含扩展名；文件栏直接显示它。 */
   name: string
+  /** 小写扩展名（含点），没有扩展名时为空。 */
+  ext: string
   path: string
   size: number
   created: string
@@ -7,7 +10,10 @@ export interface FileEntry {
 }
 
 export interface DocPayload {
+  /** 主名，不含扩展名。 */
   name: string
+  /** 原文件扩展名（含点）；临时文档为空。 */
+  ext: string
   path: string
   content: string
   encoding: string

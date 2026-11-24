@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 
 import { useUi } from '../stores/ui'
-import { useWorkspace } from '../stores/workspace'
+import { docFileName, useWorkspace } from '../stores/workspace'
 
 const ui = useUi()
 const workspace = useWorkspace()
@@ -53,7 +53,7 @@ onBeforeUnmount(() => {
 
     <dl v-else>
       <dt>文件名称</dt>
-      <dd>{{ doc.path ? `${doc.name}.txt` : doc.name }}</dd>
+      <dd>{{ doc.path ? docFileName(doc) : doc.name }}</dd>
       <template v-if="doc.path">
         <dt>文件路径</dt>
         <dd class="path">{{ doc.path }}</dd>

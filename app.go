@@ -227,36 +227,35 @@ func (a *App) SaveDocument(dir, name, content, encoding string) (model.Document,
 	return workspace.SaveNew(folder, name, content, encoding)
 }
 
-// ReadFile 读取一个 .txt。
+// ReadFile 读取文件内容；二进制文件由 workspace 统一拒绝。
 func (a *App) ReadFile(path string) (model.Document, error) {
-	if !workspace.IsTextFile(path) {
-		return model.Document{}, errors.New("只能打开 .txt 文件")
-	}
 	return workspace.Read(path)
 }
 
 // WriteFile 保存文档，沿用读入时的编码。
 func (a *App) WriteFile(path, content, encoding string) (model.Document, error) {
-	if !workspace.IsTextFile(path) {
-		return model.Document{}, errors.New("只能保存 .txt 文件")
-	}
 	a.saveMu.Lock()
 	defer a.saveMu.Unlock()
 	return workspace.Write(path, content, encoding)
 }
 
-// PickOpenFile 选一个外部 .txt 直接打开，原文件留在原地，保存也写回原路径。
+// textFilters 是系统对话框的过滤器：常用文本类型在前，也允许选任意文件。
+func textFilters() []wailsruntime.FileFilter {
+	return []wailsruntime.FileFilter{
+		{DisplayName: "文本文件 (*.txt;*.md;*.csv;*.json;*.log)", Pattern: "*.txt;*.md;*.csv;*.json;*.log"},
+		{DisplayName: "所有文件 (*.*)", Pattern: "*.*"},
+	}
+}
+
+// PickOpenFile 选一个外部文件直接打开，原文件留在原地，保存也写回原路径。
 func (a *App) PickOpenFile() (model.Document, error) {
 	path, err := wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
-		Title:            "打开文本文件",
-		DefaultDirectory: a.settings().FolderPath,
-		Filters:          []wailsruntime.FileFilter{{DisplayName: "文本文档 (*.txt)", Pattern: "*.txt"}},
+		Title:            "打开文件",
+		DefaultDirectory: dialogStartFolder(a.settings().FolderPath),
+		Filters:          textFilters(),
 	})
 	if err != nil || path == "" {
 		return model.Document{}, err
-	}
-	if !workspace.IsTextFile(path) {
-		return model.Document{}, errors.New("只能打开 .txt 文件")
 	}
 	return workspace.Read(path)
 }
@@ -273,9 +272,6 @@ func (a *App) DeleteFile(path string) error {
 
 // MoveFile 把文件拖进另一个文件夹；目标目录被收敛回工作目录内。
 func (a *App) MoveFile(path, dir string) (model.Document, error) {
-	if !workspace.IsTextFile(path) {
-		return model.Document{}, errors.New("只能移动 .txt 文件")
-	}
 	target := workspace.ResolveFolder(a.settings().FolderPath, dir)
 	return workspace.Move(path, target)
 }
@@ -318,16 +314,17 @@ func dialogStartFolder(folder string) string {
 	return ""
 }
 
-// ChooseSavePath 另存为：只返回目标路径，写盘仍走 WriteFile。
+// ChooseSavePath 另存为：只返回目标路径，写盘仍走 SaveAs。
 func (a *App) ChooseSavePath(defaultName string) (string, error) {
-	if strings.TrimSpace(defaultName) == "" {
-		defaultName = "未命名"
+	defaultName = strings.TrimSpace(defaultName)
+	if defaultName == "" {
+		defaultName = "未命名" + workspace.Ext
 	}
 	path, err := wailsruntime.SaveFileDialog(a.ctx, wailsruntime.SaveDialogOptions{
 		Title:                "另存为",
-		DefaultDirectory:     a.settings().FolderPath,
-		DefaultFilename:      defaultName + workspace.Ext,
-		Filters:              []wailsruntime.FileFilter{{DisplayName: "文本文档 (*.txt)", Pattern: "*.txt"}},
+		DefaultDirectory:     dialogStartFolder(a.settings().FolderPath),
+		DefaultFilename:      defaultName,
+		Filters:              textFilters(),
 		CanCreateDirectories: true,
 	})
 	if err != nil || path == "" {

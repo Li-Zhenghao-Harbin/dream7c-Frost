@@ -1,9 +1,11 @@
 // Package model 定义跨层数据结构：前端拿到的形状就写在这里，别处不再另造。
 package model
 
-// FileEntry 是工作目录里的一个 .txt 文件。
+// FileEntry 是工作目录里的一个文件。
+// Name 是完整文件名（含扩展名），Ext 是小写扩展名（含点），文件栏直接显示 Name。
 type FileEntry struct {
 	Name     string `json:"name"`
+	Ext      string `json:"ext"`
 	Path     string `json:"path"`
 	Size     int64  `json:"size"`
 	Created  string `json:"created"`
@@ -11,8 +13,10 @@ type FileEntry struct {
 }
 
 // Document 是一份已读入内存的文档。
+// Name 是主名（不含扩展名），Ext 是原文件的扩展名；标签只显示主名，属性面板显示 Name+Ext。
 type Document struct {
 	Name     string `json:"name"`
+	Ext      string `json:"ext"`
 	Path     string `json:"path"`
 	Content  string `json:"content"`
 	Encoding string `json:"encoding"`

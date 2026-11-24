@@ -10,8 +10,14 @@ const workspace = useWorkspace()
 
 const folder = ui.renameFolder
 const target = ui.renameTarget
-const initial = folder ? folder.slice(Math.max(folder.lastIndexOf('\\'), folder.lastIndexOf('/')) + 1) : target?.name ?? ''
+const initial = folder ? folder.slice(Math.max(folder.lastIndexOf('\\'), folder.lastIndexOf('/')) + 1) : stemOf(target)
 const title = computed(() => (folder ? '重命名文件夹' : '重命名'))
+
+/** 输入框只放主名，扩展名跟着原文件走，不会因为用户多打一段后缀而叠两层。 */
+function stemOf(entry: { name: string; ext: string } | null): string {
+  if (!entry) return ''
+  return entry.ext ? entry.name.slice(0, entry.name.length - entry.ext.length) || entry.name : entry.name
+}
 
 const name = ref(initial)
 const input = ref<HTMLInputElement | null>(null)

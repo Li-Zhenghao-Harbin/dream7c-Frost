@@ -3,6 +3,7 @@ package textio
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -99,6 +100,35 @@ func TestWriteAtomicLeavesNoBackup(t *testing.T) {
 		if e.Name() != "data.txt" {
 			t.Fatalf("覆盖保存后不应留下额外文件: %s", e.Name())
 		}
+	}
+}
+
+func TestReadRejectsBinary(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "图.png")
+	if err := os.WriteFile(path, []byte{0x89, 'P', 'N', 'G', 0x00, 0x10}, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Read(path); err == nil || !strings.Contains(err.Error(), "不是文本文件") {
+		t.Fatalf("应拒绝二进制文件: %v", err)
+	}
+	if _, _, err := Read(filepath.Join(dir, "缺失.txt")); err == nil {
+		t.Fatal("缺失文件应报错")
+	}
+	if _, _, err := Read(dir); err == nil {
+		t.Fatal("文件夹应报错")
+	}
+}
+
+func TestReadUTF16NotTakenAsBinary(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "utf16.txt")
+	if err := WriteText(path, "一二三", UTF16LE); err != nil {
+		t.Fatal(err)
+	}
+	text, codec, err := Read(path)
+	if err != nil || text != "一二三" || codec.Name != UTF16LE.Name {
+		t.Fatalf("UTF-16 文件应能正常读取: %q %s %v", text, codec.Name, err)
 	}
 }
 

@@ -66,7 +66,7 @@ const dropSide = ref<'first' | 'second' | 'whole' | null>(null)
 
 const split = computed(() => workspace.layout !== 'single')
 
-/** 文件栏的 `.txt` 与标签页都按「拖一份文档」处理。 */
+/** 文件栏的文件与标签页都按「拖一份文档」处理。 */
 function carriesFile(event: DragEvent): boolean {
   const types = event.dataTransfer?.types
   if (!types) return false

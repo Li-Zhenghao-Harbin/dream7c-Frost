@@ -1,4 +1,4 @@
-// 把工作目录的扁平 .txt 列表折成文件夹树。
+// 把工作目录的扁平文件列表折成文件夹树。
 // 层级不单独请求后端，全部由文件路径相对工作目录还原。
 
 import type { FileEntry } from './types'
@@ -120,7 +120,8 @@ export function buildFileTree(files: FileEntry[], folders: string[], root: strin
     if (filesSeen.has(key)) continue
     filesSeen.add(key)
     levelOf(segments).push({
-      name: name.replace(/\.txt$/i, ''),
+      // 文件名原样显示，连扩展名一起，方便区分同名不同类的文件。
+      name,
       path: file.path,
       dir: false,
       children: [],

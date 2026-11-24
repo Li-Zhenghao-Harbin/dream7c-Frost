@@ -206,7 +206,8 @@ onMounted(() => {
       ui.closeGuardOpen = true
     })
     stopDropEvent = EventsOn('wails:file-drop', (_x: number, _y: number, paths: string[]) => {
-      const target = paths.find(path => /\.txt$/i.test(path))
+      // 任何文件都尝试打开；文件夹与二进制文件由后端给出提示。
+      const target = paths[0]
       if (target) void workspace.openFile(target)
     })
   }

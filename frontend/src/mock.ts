@@ -14,44 +14,49 @@ import type {
 
 const folder = 'C:\\Users\\Anthony\\Documents\\柒幻 霜降'
 
-const samples: Record<string, string> = {
-  气温记录:
-    '12.5 13.1 9.8 11.2 14.6 15.3 10.4 8.9 12.2 13.7\n7.5 6.8 9.1 10.3 11.8 12.4 8.2 7.9 9.6 10.1',
-  矩阵:
-    '4 7 2\n3 6 1\n2 5 9',
-  数列:
-    '1 2 3 4 5 6 7 8 9 10',
-  Solstice示例:
-    'sum 1 2 3 4 5\\\nsort from f1\\\nsplit from f1 by 5',
-  十月汇总:
-    '18.2 17.6 16.4 15.1 14.9 13.2 12.8 12.1',
-  九月汇总:
-    '21.4 20.8 19.6 18.3 17.5 16.9',
-  旧版草稿:
-    '1 2 3 4 5 6',
-}
-
-const layout: { name: string; dirs: string[] }[] = [
-  { name: '气温记录', dirs: [] },
-  { name: '矩阵', dirs: [] },
-  { name: '数列', dirs: [] },
-  { name: 'Solstice示例', dirs: [] },
-  { name: '十月汇总', dirs: ['数据', '2026'] },
-  { name: '九月汇总', dirs: ['数据', '2026'] },
-  { name: '旧版草稿', dirs: ['归档'] },
+/** 预览用的种子文件：故意混入 md / csv / png，验证文件栏收录全部类型。 */
+const seeds: { stem: string; ext: string; dirs: string[]; content: string }[] = [
+  {
+    stem: '气温记录',
+    ext: '.txt',
+    dirs: [],
+    content: '12.5 13.1 9.8 11.2 14.6 15.3 10.4 8.9 12.2 13.7\n7.5 6.8 9.1 10.3 11.8 12.4 8.2 7.9 9.6 10.1',
+  },
+  { stem: '矩阵', ext: '.txt', dirs: [], content: '4 7 2\n3 6 1\n2 5 9' },
+  { stem: '数列', ext: '.txt', dirs: [], content: '1 2 3 4 5 6 7 8 9 10' },
+  {
+    stem: 'Solstice示例',
+    ext: '.txt',
+    dirs: [],
+    content: 'sum 1 2 3 4 5\\\nsort from f1\\\nsplit from f1 by 5',
+  },
+  {
+    stem: '说明',
+    ext: '.md',
+    dirs: [],
+    content: '# 柒幻 霜降\n\n- 文件栏会列出工作目录里的全部文件\n- 文件名保留后缀\n- 点开 Markdown 也能直接编辑',
+  },
+  { stem: '十月汇总', ext: '.txt', dirs: ['数据', '2026'], content: '18.2 17.6 16.4 15.1 14.9 13.2 12.8 12.1' },
+  { stem: '九月汇总', ext: '.txt', dirs: ['数据', '2026'], content: '21.4 20.8 19.6 18.3 17.5 16.9' },
+  { stem: '采样表', ext: '.csv', dirs: ['数据'], content: '日期,温度\n11-01,12.5\n11-02,13.1' },
+  { stem: '旧版草稿', ext: '.txt', dirs: ['归档'], content: '1 2 3 4 5 6' },
+  { stem: '地形图', ext: '.png', dirs: ['归档'], content: '' },
 ]
+
+/** 只有文本类型能读进编辑区，其余在预览里也按二进制处理。 */
+const BINARY_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.zip', '.rar', '.7z', '.pdf', '.exe', '.dll', '.docx', '.xlsx', '.pptx'])
+
+const contents = new Map<string, string>()
 
 const state: {
   files: FileEntry[]
   folders: string[]
   order: Record<string, string[]>
   settings: Settings
-  seq: number
 } = {
   files: [],
   folders: [],
   order: {},
-  seq: 0,
   settings: {
     theme: 'light',
     folderPath: folder,
@@ -66,19 +71,34 @@ const state: {
   },
 }
 
+/** 拆主名与后缀；以点开头的隐藏文件整体当主名。 */
+function splitName(name: string): { stem: string; ext: string } {
+  const raw = /\.[^.]+$/.exec(name)?.[0] ?? ''
+  const stem = raw ? name.slice(0, name.length - raw.length) : name
+  return stem ? { stem, ext: raw.toLowerCase() } : { stem: name, ext: '' }
+}
+
 function init() {
   if (state.files.length) return
-  state.files = layout.map((item, i) => ({
-    name: item.name,
-    path: [folder, ...item.dirs, `${item.name}.txt`].join('\\'),
-    size: samples[item.name].length + 8,
-    created: '2026-11-18 09:2' + i + ':14',
-    modified: '2026-11-20 1' + i + ':05:32',
-  }))
+  for (const seed of seeds) {
+    let dir = folder
+    for (const segment of seed.dirs) dir = `${dir}\\${segment}`
+    const name = `${seed.stem}${seed.ext}`
+    const path = `${dir}\\${name}`
+    state.files.push({
+      name,
+      ext: seed.ext,
+      path,
+      size: seed.content.length,
+      created: '2026-11-18 09:20:14',
+      modified: '2026-11-20 11:05:32',
+    })
+    contents.set(path.toLowerCase(), seed.content)
+  }
   const dirs = new Set<string>()
-  for (const item of layout) {
+  for (const seed of seeds) {
     let path = folder
-    for (const segment of item.dirs) {
+    for (const segment of seed.dirs) {
       path = `${path}\\${segment}`
       dirs.add(path)
     }
@@ -87,18 +107,47 @@ function init() {
 }
 init()
 
+function contentOf(path: string): string {
+  return contents.get(path.toLowerCase()) ?? ''
+}
+
+function saveContent(path: string, content: string): void {
+  contents.set(path.toLowerCase(), content)
+}
+
 function docOf(path: string): DocPayload {
-  const entry = state.files.find(f => f.path === path)
-  const name = entry?.name ?? '临时文件'
+  const entry = state.files.find(f => f.path.toLowerCase() === path.toLowerCase())
+  const full = entry?.name || baseOf(path) || '临时文件'
+  const { stem, ext } = splitName(full)
   return {
-    name,
+    name: stem,
+    ext,
     path,
-    content: samples[name] ?? '',
+    content: contentOf(path),
     encoding: 'UTF-8',
     size: entry?.size ?? 0,
     created: entry?.created ?? '2026-11-21 06:30:00',
     modified: entry?.modified ?? '2026-11-21 06:30:00',
   }
+}
+
+function addFile(dir: string, rawStem: string, ext: string, content: string): DocPayload {
+  let stem = rawStem
+  let path = `${dir}\\${stem}${ext}`
+  for (let i = 2; state.files.some(f => f.path.toLowerCase() === path.toLowerCase()); i += 1) {
+    stem = `${rawStem} (${i})`
+    path = `${dir}\\${stem}${ext}`
+  }
+  state.files.push({
+    name: `${stem}${ext}`,
+    ext,
+    path,
+    size: content.length,
+    created: '2026-11-21 06:30:00',
+    modified: '2026-11-21 06:30:00',
+  })
+  saveContent(path, content)
+  return docOf(path)
 }
 
 function numbers(text: string): number[] {
@@ -116,18 +165,6 @@ function fmt(n: number): string {
 
 function ok(label: string, text: string, kind: ComputeResult['kind'] = 'number'): ComputeResult {
   return { ok: true, label, kind, text, values: text.split(' '), detail: '' }
-}
-
-function addFile(dir: string, base: string, content: string): DocPayload {
-  let name = base
-  let path = `${dir}\\${name}.txt`
-  for (let i = 2; state.files.some(f => f.path.toLowerCase() === path.toLowerCase()); i += 1) {
-    name = `${base} (${i})`
-    path = `${dir}\\${name}.txt`
-  }
-  samples[name] = content
-  state.files.push({ name, path, size: content.length, created: '2026-11-21 06:30:00', modified: '2026-11-21 06:30:00' })
-  return docOf(path)
 }
 
 function dirOf(path: string): string {
@@ -166,23 +203,13 @@ export const mock = {
     state.order[dir.toLowerCase()] = names
   },
   moveFile(path: string, dir: string): DocPayload {
-    const entry = state.files.find(f => f.path === path)
+    const entry = state.files.find(f => f.path.toLowerCase() === path.toLowerCase())
     if (!entry) return docOf(path)
-    const base = entry.name
-    let name = base
-    let target = `${dir}\\${name}.txt`
-    for (let i = 2; state.files.some(f => f.path.toLowerCase() === target.toLowerCase()); i += 1) {
-      name = `${base} (${i})`
-      target = `${dir}\\${name}.txt`
-    }
-    const content = samples[base] ?? ''
-    if (name !== base) {
-      samples[name] = content
-      delete samples[base]
-    }
-    entry.name = name
-    entry.path = target
-    return docOf(target)
+    const { stem, ext } = splitName(entry.name)
+    const payload = addFile(dir, stem, ext, contentOf(path))
+    state.files = state.files.filter(f => f !== entry)
+    contents.delete(path.toLowerCase())
+    return payload
   },
   listFiles(): FileEntry[] {
     return [...state.files]
@@ -208,6 +235,9 @@ export const mock = {
     }
     const remap = (value: string) => (isUnder(value, path) ? target + value.slice(path.length) : value)
     state.folders = state.folders.map(remap)
+    const moved = [...contents].map(([key, content]) => [remap(key), content] as const)
+    contents.clear()
+    for (const [key, content] of moved) contents.set(key, content)
     for (const file of state.files) file.path = remap(file.path)
     return target
   },
@@ -222,41 +252,50 @@ export const mock = {
     const dirs = state.folders.filter(f => isUnder(f, path)).map(f => target + f.slice(path.length))
     state.folders = [...state.folders, target, ...dirs]
     const copies = state.files.filter(f => isUnder(f.path, path)).map(f => {
-      const copyName = `${f.name} - 副本`
-      samples[copyName] = samples[f.name] ?? ''
-      return { ...f, name: copyName, path: target + f.path.slice(path.length) }
+      const { stem, ext } = splitName(f.name)
+      const copyPath = target + f.path.slice(path.length)
+      contents.set(copyPath.toLowerCase(), contentOf(f.path))
+      return { ...f, name: `${stem} - 副本${ext}`, ext, path: copyPath }
     })
     state.files = [...state.files, ...copies]
     return target
   },
   deleteFolder(path: string): void {
+    for (const file of state.files) {
+      if (isUnder(file.path, path)) contents.delete(file.path.toLowerCase())
+    }
     state.folders = state.folders.filter(f => !isUnder(f, path))
     state.files = state.files.filter(f => !isUnder(f.path, path))
   },
   readFile(path: string): DocPayload {
+    const name = baseOf(path)
+    const { ext } = splitName(name)
+    if (BINARY_EXT.has(ext)) throw new Error(`「${name}」不是文本文件，无法在这里打开`)
     return docOf(path)
   },
   writeFile(path: string, content: string, encoding: string): DocPayload {
-    const entry = state.files.find(f => f.path === path)
+    const entry = state.files.find(f => f.path.toLowerCase() === path.toLowerCase())
     if (entry) {
       entry.size = content.length
       entry.modified = '2026-11-21 06:31:00'
     }
-    const name = entry?.name ?? '临时文件'
-    samples[name] = content
+    saveContent(path, content)
     return { ...docOf(path), content, encoding }
   },
   createTextFile(dir: string): DocPayload {
-    return addFile(dir || folder, '新建文件', '')
+    return addFile(dir || folder, '新建文件', '.txt', '')
   },
   pickOpenFile(): DocPayload | null {
     // 浏览器里没有系统对话框，返回一份工作目录之外的文件，验证「打开不复制」。
-    const path = 'C:\\Users\\Anthony\\Desktop\\外部摘录.txt'
-    samples['外部摘录'] = samples['外部摘录'] ?? '3 1 4 1 5 9 2 6\n2 7 1 8 2 8 1 8'
+    const path = 'C:\\Users\\Anthony\\Desktop\\外部摘录.md'
+    if (!contents.has(path.toLowerCase())) {
+      contents.set(path.toLowerCase(), '3 1 4 1 5 9 2 6\n2 7 1 8 2 8 1 8')
+    }
     return {
       name: '外部摘录',
+      ext: '.md',
       path,
-      content: samples['外部摘录'],
+      content: contentOf(path),
       encoding: 'UTF-8',
       size: 32,
       created: '2026-11-10 08:12:40',
@@ -264,42 +303,54 @@ export const mock = {
     }
   },
   renameFile(path: string, name: string): DocPayload {
-    const entry = state.files.find(f => f.path === path)
+    const entry = state.files.find(f => f.path.toLowerCase() === path.toLowerCase())
     if (!entry) return docOf(path)
-    const dir = path.slice(0, path.lastIndexOf('\\'))
-    const old = entry.name
-    entry.name = name
-    entry.path = `${dir}\\${name}.txt`
-    samples[name] = samples[old] ?? ''
-    delete samples[old]
-    return docOf(entry.path)
+    const { stem: oldStem, ext } = splitName(entry.name)
+    const stem = name.trim() || oldStem
+    const target = `${dirOf(path)}\\${stem}${ext}`
+    if (target.toLowerCase() !== path.toLowerCase()) {
+      if (state.files.some(f => f.path.toLowerCase() === target.toLowerCase())) {
+        throw new Error(`已存在同名文件：${stem}${ext}`)
+      }
+      saveContent(target, contentOf(path))
+      contents.delete(path.toLowerCase())
+    }
+    entry.name = `${stem}${ext}`
+    entry.ext = ext
+    entry.path = target
+    return docOf(target)
   },
   deleteFile(path: string): void {
-    state.files = state.files.filter(f => f.path !== path)
+    state.files = state.files.filter(f => f.path.toLowerCase() !== path.toLowerCase())
+    contents.delete(path.toLowerCase())
   },
   duplicateFile(path: string): DocPayload {
-    const src = state.files.find(f => f.path === path)
-    return addFile(dirOf(path), `${src?.name ?? '文件'} - 副本`, samples[src?.name ?? ''] ?? '')
+    const src = state.files.find(f => f.path.toLowerCase() === path.toLowerCase())
+    if (!src) return docOf(path)
+    const { stem, ext } = splitName(src.name)
+    return addFile(dirOf(path), `${stem} - 副本`, ext, contentOf(path))
   },
   chooseFolder(): string {
     return folder
   },
   chooseSavePath(name: string): string {
-    return `${folder}\\${name}.txt`
+    return `${folder}\\${name}`
   },
   saveAs(path: string, content: string, encoding: string): DocPayload {
     const existing = state.files.find(f => f.path.toLowerCase() === path.toLowerCase())
     if (existing) {
-      samples[existing.name] = content
+      saveContent(existing.path, content)
       existing.size = content.length
       existing.modified = '2026-11-21 06:31:00'
       return { ...docOf(existing.path), content, encoding }
     }
-    const name = path.replace(/^.*\\/, '').replace(/\.txt$/i, '')
-    return addFile(dirOf(path), name, content)
+    const { stem, ext } = splitName(baseOf(path))
+    const payload = addFile(dirOf(path), stem || '未命名', ext || '.txt', content)
+    return { ...payload, content, encoding }
   },
   saveDocument(dir: string, name: string, content: string, encoding: string): DocPayload {
-    const payload = addFile(dir || folder, name || '临时文件', content)
+    const { stem, ext } = splitName(name || '临时文件')
+    const payload = addFile(dir || folder, stem, ext || '.txt', content)
     return { ...payload, content, encoding }
   },
   saveSettings(next: Settings): Settings {

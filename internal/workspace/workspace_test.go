@@ -44,8 +44,11 @@ func TestCreateListAndDuplicate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(files) != 2 || files[0].Name != "a" || files[1].Name != "b" {
+	if len(files) != 2 || files[0].Name != "a.txt" || files[1].Name != "b.txt" {
 		t.Fatalf("排序错误: %+v", files)
+	}
+	if files[0].Ext != ".txt" {
+		t.Fatalf("扩展名 = %q", files[0].Ext)
 	}
 	if files[0].Size != 1 {
 		t.Fatalf("大小 = %d", files[0].Size)
@@ -91,19 +94,27 @@ func TestRenameAndDelete(t *testing.T) {
 	}
 }
 
-func TestListSkipsNonTxt(t *testing.T) {
+func TestListKeepsEveryFile(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "a.txt"), []byte("1"), 0o644)
 	os.WriteFile(filepath.Join(dir, "b.md"), []byte("1"), 0o644)
+	os.WriteFile(filepath.Join(dir, "图.png"), []byte("x"), 0o644)
 	os.Mkdir(filepath.Join(dir, "sub.txt"), 0o755)
 	files, err := List(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(files) != 1 || files[0].Name != "a" {
-		t.Fatalf("应只列出 .txt: %+v", files)
+	if len(files) != 3 {
+		t.Fatalf("应列出全部文件: %+v", files)
 	}
-	if !strings.HasSuffix(files[0].Path, "a.txt") {
+	byName := map[string]string{}
+	for _, file := range files {
+		byName[file.Name] = file.Ext
+	}
+	if byName["a.txt"] != ".txt" || byName["b.md"] != ".md" || byName["图.png"] != ".png" {
+		t.Fatalf("文件名或扩展名不对: %+v", byName)
+	}
+	if !strings.HasSuffix(files[0].Path, files[0].Name) {
 		t.Fatalf("Path 应是完整路径: %q", files[0].Path)
 	}
 }
@@ -127,18 +138,21 @@ func TestListWalksSubdirectories(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(files) != 2 {
-		t.Fatalf("应只收录可见的 .txt: %+v", files)
+	if len(files) != 3 {
+		t.Fatalf("应收录可见的所有文件: %+v", files)
 	}
 	byName := map[string]string{}
 	for _, file := range files {
 		byName[file.Name] = filepath.Dir(file.Path)
 	}
-	if byName["根"] != dir {
+	if byName["根.txt"] != dir {
 		t.Fatalf("根目录文件路径不对: %+v", byName)
 	}
-	if byName["十月"] != sub {
+	if byName["十月.txt"] != sub {
 		t.Fatalf("子目录文件路径不对: %+v", byName)
+	}
+	if byName["note.md"] != sub {
+		t.Fatalf("子目录里的非 txt 也应收录: %+v", byName)
 	}
 }
 
@@ -300,6 +314,89 @@ func TestMoveAcrossFolders(t *testing.T) {
 	}
 	if dup.Name != "十月 (2)" {
 		t.Fatalf("重名移动名 = %q", dup.Name)
+	}
+}
+
+func TestFileOperationsKeepExtension(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "说明.md")
+	if err := os.WriteFile(path, []byte("# 标题"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := Read(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc.Name != "说明" || doc.Ext != ".md" {
+		t.Fatalf("读取结果 %+v", doc)
+	}
+
+	// 用户在重命名框里连后缀一起写，不能再叠一层 .md。
+	renamed, err := Rename(path, "说明.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(renamed.Path) != "说明.md" {
+		t.Fatalf("带后缀重命名不应叠加: %q", renamed.Path)
+	}
+	renamed, err = Rename(renamed.Path, "笔记")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(renamed.Path) != "笔记.md" {
+		t.Fatalf("重命名应沿用扩展名: %q", renamed.Path)
+	}
+
+	copied, err := Duplicate(renamed.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(copied.Path) != "笔记 - 副本.md" {
+		t.Fatalf("副本应保留扩展名: %q", copied.Path)
+	}
+
+	sub := filepath.Join(root, "子目录")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	moved, err := Move(copied.Path, sub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Dir(moved.Path) != sub || filepath.Base(moved.Path) != "笔记 - 副本.md" {
+		t.Fatalf("移动应保留扩展名: %q", moved.Path)
+	}
+}
+
+func TestBinaryFileDuplicatesAndRenames(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "图.png")
+	data := []byte{0x89, 'P', 'N', 'G', 0x00, 0x01, 0x02}
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Read(path); err == nil {
+		t.Fatal("二进制文件不应能作为文本打开")
+	}
+
+	copied, err := Duplicate(path)
+	if err != nil {
+		t.Fatalf("二进制文件也应能复制: %v", err)
+	}
+	copyData, err := os.ReadFile(copied.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(copyData) != string(data) {
+		t.Fatalf("副本内容应与原文件一致: %v", copyData)
+	}
+
+	renamed, err := Rename(copied.Path, "图2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(renamed.Path) != "图2.png" {
+		t.Fatalf("重命名结果 %q", renamed.Path)
 	}
 }
 

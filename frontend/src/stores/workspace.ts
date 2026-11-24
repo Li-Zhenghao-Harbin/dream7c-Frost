@@ -21,6 +21,8 @@ interface Snapshot {
 export interface DocState {
   id: number
   name: string
+  /** 原文件扩展名（含点）；临时文档为空。 */
+  ext: string
   path: string
   content: string
   encoding: string
@@ -68,6 +70,7 @@ function emptyDoc(): DocState {
   return {
     id: 0,
     name: '',
+    ext: '',
     path: '',
     content: '',
     encoding: 'UTF-8',
@@ -84,6 +87,11 @@ function emptyDoc(): DocState {
 
 /** 空窗格共用的只读占位，任何写路径都先确认窗格真的挂了文档。 */
 const BLANK_DOC = emptyDoc()
+
+/** 文件显示名：主名 + 原扩展名；临时文档没有扩展名就只显示主名。 */
+export function docFileName(doc: { name: string; ext?: string }): string {
+  return `${doc.name}${doc.ext ?? ''}`
+}
 
 export const useWorkspace = defineStore('workspace', () => {
   const version = ref('')
@@ -190,6 +198,7 @@ export const useWorkspace = defineStore('workspace', () => {
     doc.id = nextId
     nextId += 1
     doc.name = payload.name
+    doc.ext = payload.ext || ''
     doc.path = payload.path
     doc.content = payload.content
     doc.encoding = payload.encoding || 'UTF-8'
@@ -210,7 +219,7 @@ export const useWorkspace = defineStore('workspace', () => {
   function mountTemp(pane: number, content: string): DocState {
     return mountDoc(
       pane,
-      { name: nextTempName(), path: '', content, encoding: 'UTF-8', size: 0, created: stamp(), modified: '' },
+      { name: nextTempName(), ext: '', path: '', content, encoding: 'UTF-8', size: 0, created: stamp(), modified: '' },
       true,
     )
   }
@@ -343,7 +352,7 @@ export const useWorkspace = defineStore('workspace', () => {
     if (at < 0) return false
     const shared = paneTabs.value[group === 0 ? 1 : 0].includes(index)
     if (doc.dirty && !shared && !silent) {
-      const label = doc.path ? `${doc.name}.txt` : doc.name
+      const label = docFileName(doc)
       const ok = await askConfirm({
         title: '关闭文档？',
         message: `${label} 有未保存的更改，关闭后会丢失。`,
@@ -435,7 +444,7 @@ export const useWorkspace = defineStore('workspace', () => {
       const payload = await api.readFile(path)
       mountDoc(target, payload, false)
       attach(target)
-      log(`打开 ${payload.name}.txt`)
+      log(`打开 ${docFileName(payload)}`)
       scheduleStats()
     } catch (error) {
       fail(error)
@@ -463,7 +472,7 @@ export const useWorkspace = defineStore('workspace', () => {
       const payload = await api.createTextFile(newFileDir())
       mountDoc(target, payload, false)
       attach(target)
-      log(`新建 ${payload.name}.txt`)
+      log(`新建 ${docFileName(payload)}`)
       await refreshFiles()
       scheduleStats()
     } catch (error) {
@@ -508,7 +517,7 @@ export const useWorkspace = defineStore('workspace', () => {
       doc.encoding = payload.encoding
       doc.dirty = false
       toast('已保存')
-      log(`保存 ${doc.name}.txt`)
+      log(`保存 ${docFileName(doc)}`)
       await refreshFiles()
     } catch (error) {
       fail(error)
@@ -532,6 +541,7 @@ export const useWorkspace = defineStore('workspace', () => {
     try {
       const payload = await api.saveDocument(newFileDir(), doc.name || '未命名', doc.content, doc.encoding)
       doc.name = payload.name
+      doc.ext = payload.ext || ''
       doc.path = payload.path
       doc.encoding = payload.encoding
       doc.size = payload.size
@@ -540,7 +550,7 @@ export const useWorkspace = defineStore('workspace', () => {
       doc.temp = false
       doc.dirty = false
       toast('已保存')
-      log(`保存 ${payload.name}.txt`)
+      log(`保存 ${docFileName(payload)}`)
       await refreshFiles()
     } catch (error) {
       fail(error)
@@ -554,10 +564,12 @@ export const useWorkspace = defineStore('workspace', () => {
     if (!doc) return
     busy.value = true
     try {
-      const path = await api.chooseSavePath(doc.name || '未命名')
+      const defaultName = doc.ext ? docFileName(doc) : `${doc.name || '未命名'}.txt`
+      const path = await api.chooseSavePath(defaultName)
       if (!path) return
       const payload = await api.saveAs(path, doc.content, doc.encoding)
       doc.name = payload.name
+      doc.ext = payload.ext || ''
       doc.path = payload.path
       doc.encoding = payload.encoding
       doc.size = payload.size
@@ -566,7 +578,7 @@ export const useWorkspace = defineStore('workspace', () => {
       doc.temp = false
       doc.dirty = false
       toast('已保存')
-      log(`另存为 ${payload.name}.txt`)
+      log(`另存为 ${docFileName(payload)}`)
       await refreshFiles()
     } catch (error) {
       fail(error)
@@ -600,7 +612,7 @@ export const useWorkspace = defineStore('workspace', () => {
 
   // ------------------------------------------------------------ 文件操作
 
-  /** 打开工作目录之外的 `.txt`：原文件不搬动，保存写回原路径。 */
+  /** 打开工作目录之外的文件：原文件不搬动，保存写回原路径。 */
   async function openExternal(pane?: number): Promise<void> {
     const target = pane ?? active.value
     try {
@@ -613,7 +625,7 @@ export const useWorkspace = defineStore('workspace', () => {
       }
       mountDoc(target, payload, false)
       attach(target)
-      log(`打开 ${payload.name}.txt`)
+      log(`打开 ${docFileName(payload)}`)
       scheduleStats()
     } catch (error) {
       fail(error)
@@ -627,10 +639,11 @@ export const useWorkspace = defineStore('workspace', () => {
         if (doc.path === entry.path) {
           doc.path = payload.path
           doc.name = payload.name
+          doc.ext = payload.ext || doc.ext
           doc.dirty = false
         }
       }
-      log(`重命名 ${entry.name}.txt → ${payload.name}.txt`)
+      log(`重命名 ${entry.name} → ${docFileName(payload)}`)
       await refreshFiles()
       ui().renameTarget = null
     } catch (error) {
@@ -645,7 +658,7 @@ export const useWorkspace = defineStore('workspace', () => {
       title: '确认删除？',
       message:
         entries.length === 1
-          ? `${entries[0].name}.txt 将被永久删除。`
+          ? `${entries[0].name} 将被永久删除。`
           : `已选的 ${entries.length} 个文件将被永久删除。`,
       confirmText: '删除',
       danger: true,
@@ -661,7 +674,7 @@ export const useWorkspace = defineStore('workspace', () => {
         .filter(index => index >= 0)
         .sort((a, b) => b - a)
       for (const index of opened) removeDoc(index)
-      log(entries.length === 1 ? `删除 ${entries[0].name}.txt` : `删除 ${entries.length} 个文件`)
+      log(entries.length === 1 ? `删除 ${entries[0].name}` : `删除 ${entries.length} 个文件`)
       ui().selection = []
       ui().selected = null
       await refreshFiles()
@@ -699,9 +712,10 @@ export const useWorkspace = defineStore('workspace', () => {
           if (doc.path === entry.path) {
             doc.path = payload.path
             doc.name = payload.name
+            doc.ext = payload.ext || doc.ext
           }
         }
-        landed.push({ name: payload.name, path: payload.path })
+        landed.push({ name: docFileName(payload), path: payload.path })
       }
       if (moving.length) {
         await refreshFiles()
@@ -747,7 +761,7 @@ export const useWorkspace = defineStore('workspace', () => {
   async function duplicateFile(entry: FileEntry): Promise<void> {
     try {
       const payload = await api.duplicateFile(entry.path)
-      log(`复制 ${entry.name}.txt → ${payload.name}.txt`)
+      log(`复制 ${entry.name} → ${docFileName(payload)}`)
       await refreshFiles()
       toast('已创建副本')
     } catch (error) {
@@ -1289,7 +1303,7 @@ export const useWorkspace = defineStore('workspace', () => {
   async function saveOutputAs(): Promise<void> {
     if (!output.value.text) return
     try {
-      const path = await api.chooseSavePath('输出')
+      const path = await api.chooseSavePath('输出.txt')
       if (!path) return
       await api.saveAs(path, output.value.text, 'UTF-8')
       toast('已另存')

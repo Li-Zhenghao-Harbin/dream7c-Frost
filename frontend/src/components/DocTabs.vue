@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 
-import { useWorkspace } from '../stores/workspace'
+import { docFileName, useWorkspace } from '../stores/workspace'
 
 const props = defineProps<{ pane: number }>()
 
@@ -121,7 +121,7 @@ watch(
         }"
         type="button"
         draggable="true"
-        :title="item.doc.path || item.doc.name"
+        :title="item.doc.path || docFileName(item.doc)"
         @click="pick(item.index)"
         @mousedown.middle.prevent="close(item.index, $event)"
         @auxclick.middle.prevent="close(item.index, $event)"

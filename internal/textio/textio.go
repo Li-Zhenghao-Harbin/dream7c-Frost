@@ -87,20 +87,50 @@ func Encode(text string, codec Codec) ([]byte, error) {
 	return append(out, body...), nil
 }
 
+// MaxReadBytes 是单个文件的可编辑上限：再大就不是能顺手改的文本了。
+const MaxReadBytes = 32 << 20
+
 // Read 读取文本文件并返回内容与编码。
+// 文件栏现在会列出所有文件，图片、压缩包之类直接拒绝，别把乱码灌进编辑区。
 func Read(path string) (string, Codec, error) {
-	data, err := os.ReadFile(path)
+	info, err := os.Stat(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return "", UTF8, fmt.Errorf("文件不存在: %s", filepath.Base(path))
 		}
 		return "", UTF8, fmt.Errorf("无法读取 %s: %w", filepath.Base(path), err)
 	}
+	if info.IsDir() {
+		return "", UTF8, fmt.Errorf("%s 是文件夹", filepath.Base(path))
+	}
+	if info.Size() > MaxReadBytes {
+		return "", UTF8, fmt.Errorf("「%s」超过 %d MB，无法在这里打开", filepath.Base(path), MaxReadBytes>>20)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", UTF8, fmt.Errorf("无法读取 %s: %w", filepath.Base(path), err)
+	}
+	if !textLike(data) {
+		return "", UTF8, fmt.Errorf("「%s」不是文本文件，无法在这里打开", filepath.Base(path))
+	}
 	text, codec, err := Decode(data)
 	if err != nil {
 		return "", codec, err
 	}
 	return text, codec, nil
+}
+
+// textLike 判断字节是否像文本：开头一段里出现 NUL 就当二进制。
+// UTF-16 的每个 ASCII 字符都带 NUL，按 BOM 先放行。
+func textLike(data []byte) bool {
+	if bytes.HasPrefix(data, []byte{0xFF, 0xFE}) || bytes.HasPrefix(data, []byte{0xFE, 0xFF}) {
+		return true
+	}
+	probe := data
+	if len(probe) > 8192 {
+		probe = probe[:8192]
+	}
+	return bytes.IndexByte(probe, 0) < 0
 }
 
 // WriteText 按编码写入文本并原子替换；不保留 .bak 备份。
