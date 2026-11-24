@@ -30,18 +30,13 @@ const formulaGroups: { label: string; items: { label: string; op: string }[] }[]
     ],
   },
   {
-    label: '取整',
+    label: '数学',
     items: [
       { label: '绝对值', op: 'abs' },
       { label: '相反数', op: 'neg' },
       { label: '向上取整', op: 'ceil' },
       { label: '向下取整', op: 'floor' },
       { label: '四舍五入', op: 'round' },
-    ],
-  },
-  {
-    label: '整数与三角',
-    items: [
       { label: '最大公约数', op: 'gcd' },
       { label: '最小公倍数', op: 'lcm' },
       { label: '正弦', op: 'sin' },

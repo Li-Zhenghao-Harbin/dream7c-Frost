@@ -39,12 +39,22 @@ const seeds: { stem: string; ext: string; dirs: string[]; content: string }[] = 
   { stem: '十月汇总', ext: '.txt', dirs: ['数据', '2026'], content: '18.2 17.6 16.4 15.1 14.9 13.2 12.8 12.1' },
   { stem: '九月汇总', ext: '.txt', dirs: ['数据', '2026'], content: '21.4 20.8 19.6 18.3 17.5 16.9' },
   { stem: '采样表', ext: '.csv', dirs: ['数据'], content: '日期,温度\n11-01,12.5\n11-02,13.1' },
+  {
+    stem: '配置',
+    ext: '.json',
+    dirs: [],
+    content: '{\n  "theme": "light",\n  "decimalPlaces": 15\n}',
+  },
+  {
+    stem: '界面',
+    ext: '.xml',
+    dirs: ['数据'],
+    content: '<?xml version="1.0" encoding="UTF-8"?>\n<window title="柒幻 霜降" />',
+  },
   { stem: '旧版草稿', ext: '.txt', dirs: ['归档'], content: '1 2 3 4 5 6' },
-  { stem: '地形图', ext: '.png', dirs: ['归档'], content: '' },
+  // 二进制用真 NUL 表示：预览里也按内容判定，和桌面端一致，不看扩展名。
+  { stem: '地形图', ext: '.png', dirs: ['归档'], content: '\u0000PNG\r\n\u001a\n' },
 ]
-
-/** 只有文本类型能读进编辑区，其余在预览里也按二进制处理。 */
-const BINARY_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.zip', '.rar', '.7z', '.pdf', '.exe', '.dll', '.docx', '.xlsx', '.pptx'])
 
 const contents = new Map<string, string>()
 
@@ -269,8 +279,10 @@ export const mock = {
   },
   readFile(path: string): DocPayload {
     const name = baseOf(path)
-    const { ext } = splitName(name)
-    if (BINARY_EXT.has(ext)) throw new Error(`「${name}」不是文本文件，无法在这里打开`)
+    // 和 textio.Read 一样看内容：出现 NUL 才当二进制，扩展名不参与判断。
+    if (contentOf(path).includes('\u0000')) {
+      throw new Error(`「${name}」不是文本文件，无法在这里打开`)
+    }
     return docOf(path)
   },
   writeFile(path: string, content: string, encoding: string): DocPayload {
@@ -305,17 +317,20 @@ export const mock = {
   renameFile(path: string, name: string): DocPayload {
     const entry = state.files.find(f => f.path.toLowerCase() === path.toLowerCase())
     if (!entry) return docOf(path)
-    const { stem: oldStem, ext } = splitName(entry.name)
-    const stem = name.trim() || oldStem
-    const target = `${dirOf(path)}\\${stem}${ext}`
+    // 传进来的是完整文件名：后缀写什么就是什么，不补也不留旧值。
+    const full = name.trim().replace(/[. ]+$/, '')
+    if (!full) throw new Error('名称不能为空')
+    if (/[<>:"/\\|?*]/.test(full)) throw new Error('名称不能包含 <>:"/\\|?*')
+    const target = `${dirOf(path)}\\${full}`
     if (target.toLowerCase() !== path.toLowerCase()) {
       if (state.files.some(f => f.path.toLowerCase() === target.toLowerCase())) {
-        throw new Error(`已存在同名文件：${stem}${ext}`)
+        throw new Error(`已存在同名文件：${full}`)
       }
       saveContent(target, contentOf(path))
       contents.delete(path.toLowerCase())
     }
-    entry.name = `${stem}${ext}`
+    const { ext } = splitName(full)
+    entry.name = full
     entry.ext = ext
     entry.path = target
     return docOf(target)

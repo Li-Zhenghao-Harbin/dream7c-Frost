@@ -633,17 +633,20 @@ export const useWorkspace = defineStore('workspace', () => {
   }
 
   async function renameFile(entry: FileEntry, name: string): Promise<void> {
+    // 先记下旧路径与旧名字：有的实现会就地改写 entry，等 await 回来再比对就晚了。
+    const from = entry.path
+    const before = entry.name
     try {
-      const payload = await api.renameFile(entry.path, name)
+      const payload = await api.renameFile(from, name)
       for (const doc of docs.value) {
-        if (doc.path === entry.path) {
+        if (doc.path === from) {
+          // 改名只动磁盘上的名字，内容没有写盘：dirty 保持原样，后缀按新名字算。
           doc.path = payload.path
           doc.name = payload.name
-          doc.ext = payload.ext || doc.ext
-          doc.dirty = false
+          doc.ext = payload.ext ?? ''
         }
       }
-      log(`重命名 ${entry.name} → ${docFileName(payload)}`)
+      log(`重命名 ${before} → ${docFileName(payload)}`)
       await refreshFiles()
       ui().renameTarget = null
     } catch (error) {

@@ -165,46 +165,43 @@ func SplitName(name string) (stem, ext string) {
 	return stem, strings.ToLower(raw)
 }
 
-// trimExt 去掉用户顺手带上的原扩展名：对 .md 文件输入「说明.md」不会变成「说明.md.md」。
-func trimExt(name, ext string) string {
-	if ext == "" || len(name) <= len(ext) {
-		return name
-	}
-	if strings.EqualFold(name[len(name)-len(ext):], ext) {
-		return strings.TrimSpace(name[:len(name)-len(ext)])
-	}
-	return name
-}
-
 // SanitizeName 把用户输入变成合法主名（不含扩展名）。
 func SanitizeName(raw string) (string, error) {
-	return sanitize(raw, true)
+	name := strings.TrimSpace(raw)
+	if len(name) >= len(Ext) && strings.EqualFold(name[len(name)-len(Ext):], Ext) {
+		name = name[:len(name)-len(Ext)]
+	}
+	return checkName(name)
 }
 
 // SanitizeFolderName 校验文件夹名：不剥离扩展名，其余规则与文件名一致。
 func SanitizeFolderName(raw string) (string, error) {
-	return sanitize(raw, false)
+	return checkName(strings.TrimSpace(raw))
 }
 
-func sanitize(raw string, stripExt bool) (string, error) {
-	name := strings.TrimSpace(raw)
-	if stripExt && len(name) >= len(Ext) && strings.EqualFold(name[len(name)-len(Ext):], Ext) {
-		name = name[:len(name)-len(Ext)]
-	}
-	name = strings.TrimRight(name, " .")
+// SanitizeFileName 校验完整文件名（含扩展名）：重命名时后缀也能一起改。
+func SanitizeFileName(raw string) (string, error) {
+	return checkName(strings.TrimSpace(raw))
+}
+
+// checkName 是文件名与文件夹名共用的规则：去尾部空格与点、拒绝非法字符与系统保留名。
+func checkName(raw string) (string, error) {
+	name := strings.TrimRight(raw, " .")
 	if name == "" {
-		return "", fmt.Errorf("标题不能为空")
+		return "", fmt.Errorf("名称不能为空")
 	}
 	if utf8.RuneCountInString(name) > 120 {
-		return "", fmt.Errorf("标题过长（最多 120 个字符）")
+		return "", fmt.Errorf("名称过长（最多 120 个字符）")
 	}
 	for _, r := range name {
 		if r < 32 || strings.ContainsRune(`<>:"/\|?*`, r) {
-			return "", fmt.Errorf("标题不能包含 %q", string(r))
+			return "", fmt.Errorf("名称不能包含 %q", string(r))
 		}
 	}
-	if _, bad := reservedNames[strings.ToLower(name)]; bad {
-		return "", fmt.Errorf("%q 是系统保留名称", name)
+	// 保留名按主名判断：con、con.txt、con.md 在 Windows 上一样打不开。
+	stem, _ := SplitName(name)
+	if _, bad := reservedNames[strings.ToLower(stem)]; bad {
+		return "", fmt.Errorf("%q 是系统保留名称", stem)
 	}
 	return name, nil
 }
@@ -430,19 +427,20 @@ func SaveNew(folder, rawBase, content, codecName string) (model.Document, error)
 	return Read(path)
 }
 
-// Rename 只改主名，扩展名沿用原文件；目标已存在时失败。
+// Rename 按完整文件名改名：rawName 里写什么后缀就落什么后缀，扩展名可以一起改。
+// 只改大小写也允许；目标已存在时失败。
 func Rename(oldPath, rawName string) (model.Document, error) {
-	_, ext := SplitName(oldPath)
-	name, err := SanitizeName(trimExt(strings.TrimSpace(rawName), ext))
+	name, err := SanitizeFileName(rawName)
 	if err != nil {
 		return model.Document{}, err
 	}
-	target := filepath.Join(filepath.Dir(oldPath), name+ext)
-	if strings.EqualFold(target, oldPath) {
+	target := filepath.Join(filepath.Dir(oldPath), name)
+	if target == oldPath {
 		return ReadOrDescribe(oldPath)
 	}
-	if _, err := os.Stat(target); err == nil {
-		return model.Document{}, fmt.Errorf("已存在同名文件：%s", name+ext)
+	sameFile := strings.EqualFold(target, oldPath)
+	if _, err := os.Stat(target); err == nil && !sameFile {
+		return model.Document{}, fmt.Errorf("已存在同名文件：%s", name)
 	}
 	if err := os.Rename(oldPath, target); err != nil {
 		return model.Document{}, fmt.Errorf("重命名失败: %w", err)

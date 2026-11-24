@@ -239,10 +239,15 @@ func (a *App) WriteFile(path, content, encoding string) (model.Document, error) 
 	return workspace.Write(path, content, encoding)
 }
 
-// textFilters 是系统对话框的过滤器：常用文本类型在前，也允许选任意文件。
+// textFilters 是系统对话框的过滤器：常用文本类型列全一点，也允许选任意文件。
+// 能不能打开最终看内容（textio.Read 按 NUL 判定），不看扩展名。
 func textFilters() []wailsruntime.FileFilter {
 	return []wailsruntime.FileFilter{
-		{DisplayName: "文本文件 (*.txt;*.md;*.csv;*.json;*.log)", Pattern: "*.txt;*.md;*.csv;*.json;*.log"},
+		{
+			DisplayName: "文本文件",
+			Pattern: "*.txt;*.md;*.markdown;*.csv;*.tsv;*.json;*.jsonc;*.xml;*.yaml;*.yml;*.ini;" +
+				"*.toml;*.log;*.html;*.htm;*.css;*.js;*.ts;*.go;*.py;*.java;*.c;*.h;*.cpp;*.sql;*.bat;*.sh;*.conf",
+		},
 		{DisplayName: "所有文件 (*.*)", Pattern: "*.*"},
 	}
 }
@@ -261,6 +266,7 @@ func (a *App) PickOpenFile() (model.Document, error) {
 }
 
 // RenameFile 改名。
+// RenameFile 按完整文件名改名：name 里带上什么后缀就落什么后缀。
 func (a *App) RenameFile(path, name string) (model.Document, error) {
 	return workspace.Rename(path, name)
 }

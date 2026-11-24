@@ -76,7 +76,7 @@ func TestRenameAndDelete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	renamed, err := Rename(doc.Path, "new")
+	renamed, err := Rename(doc.Path, "new.txt")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -331,7 +331,7 @@ func TestFileOperationsKeepExtension(t *testing.T) {
 		t.Fatalf("读取结果 %+v", doc)
 	}
 
-	// 用户在重命名框里连后缀一起写，不能再叠一层 .md。
+	// 重命名框里填的是完整文件名，同名重命名不能叠成 说明.md.md。
 	renamed, err := Rename(path, "说明.md")
 	if err != nil {
 		t.Fatal(err)
@@ -339,12 +339,12 @@ func TestFileOperationsKeepExtension(t *testing.T) {
 	if filepath.Base(renamed.Path) != "说明.md" {
 		t.Fatalf("带后缀重命名不应叠加: %q", renamed.Path)
 	}
-	renamed, err = Rename(renamed.Path, "笔记")
+	renamed, err = Rename(renamed.Path, "笔记.md")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if filepath.Base(renamed.Path) != "笔记.md" {
-		t.Fatalf("重命名应沿用扩展名: %q", renamed.Path)
+		t.Fatalf("重命名结果 %q", renamed.Path)
 	}
 
 	copied, err := Duplicate(renamed.Path)
@@ -365,6 +365,77 @@ func TestFileOperationsKeepExtension(t *testing.T) {
 	}
 	if filepath.Dir(moved.Path) != sub || filepath.Base(moved.Path) != "笔记 - 副本.md" {
 		t.Fatalf("移动应保留扩展名: %q", moved.Path)
+	}
+}
+
+func TestRenameChangesExtension(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "说明.md")
+	if err := os.WriteFile(path, []byte("# 标题"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	renamed, err := Rename(path, "说明.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(renamed.Path) != "说明.json" || renamed.Ext != ".json" {
+		t.Fatalf("改后缀结果 %+v", renamed)
+	}
+	if renamed.Content != "# 标题" {
+		t.Fatalf("内容应原样保留: %q", renamed.Content)
+	}
+
+	// 用户把后缀删干净也照做，不再偷偷补回原扩展名。
+	bare, err := Rename(renamed.Path, "说明")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(bare.Path) != "说明" || bare.Ext != "" {
+		t.Fatalf("去后缀结果 %+v", bare)
+	}
+
+	// 目标重名时按完整文件名判断，不静默覆盖。
+	other := filepath.Join(root, "占位.txt")
+	if err := os.WriteFile(other, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Rename(bare.Path, "占位.txt"); err == nil {
+		t.Fatal("目标已存在时应失败")
+	}
+
+	// 只改大小写也要真的落到磁盘上。
+	upper, err := Rename(other, "占位.TXT")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(upper.Path) != "占位.TXT" {
+		t.Fatalf("大小写重命名结果 %q", upper.Path)
+	}
+}
+
+func TestReadOpensAnyTextFormat(t *testing.T) {
+	cases := map[string]string{
+		"数据.json": "{\"name\": \"霜降\", \"values\": [1, 2, 3]}",
+		"配置.xml":  "<?xml version=\"1.0\"?>\n<root><item>1</item></root>",
+		"设置.ini":  "[main]\nname=霜降",
+		"清单.yaml": "name: 霜降\nvalues:\n  - 1\n",
+		"页面.html": "<!DOCTYPE html><p>你好</p>",
+		"没有后缀":    "1 2 3",
+	}
+	dir := t.TempDir()
+	for name, content := range cases {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		doc, err := Read(path)
+		if err != nil {
+			t.Fatalf("%s 应能按文本打开: %v", name, err)
+		}
+		if doc.Content != content {
+			t.Fatalf("%s 内容不一致: %q", name, doc.Content)
+		}
 	}
 }
 
@@ -391,7 +462,7 @@ func TestBinaryFileDuplicatesAndRenames(t *testing.T) {
 		t.Fatalf("副本内容应与原文件一致: %v", copyData)
 	}
 
-	renamed, err := Rename(copied.Path, "图2")
+	renamed, err := Rename(copied.Path, "图2.png")
 	if err != nil {
 		t.Fatal(err)
 	}

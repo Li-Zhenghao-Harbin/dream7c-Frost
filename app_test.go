@@ -103,6 +103,51 @@ func TestWriteFileRecreatesDeletedFolder(t *testing.T) {
 	}
 }
 
+// 文件栏点开只看内容：json / xml 这类纯文本能读、能改名，后缀跟着新名字走。
+func TestOpenAndRenameAnyTextFile(t *testing.T) {
+	a, work := newTestApp(t)
+	source := filepath.Join(work, "配置.json")
+	body := "{\n  \"theme\": \"light\"\n}"
+	if err := os.WriteFile(source, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	doc, err := a.ReadFile(source)
+	if err != nil {
+		t.Fatalf("json 应能按文本打开: %v", err)
+	}
+	if doc.Content != body || doc.Ext != ".json" {
+		t.Fatalf("读取结果 %+v", doc)
+	}
+
+	renamed, err := a.RenameFile(source, "配置.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(renamed.Path) != "配置.xml" || renamed.Ext != ".xml" {
+		t.Fatalf("改名结果 %+v", renamed)
+	}
+	if renamed.Content != body {
+		t.Fatalf("改名后内容应原样保留: %q", renamed.Content)
+	}
+
+	again, err := a.ReadFile(renamed.Path)
+	if err != nil {
+		t.Fatalf("改后缀后仍应能按文本打开: %v", err)
+	}
+	if again.Content != body {
+		t.Fatalf("再次读取内容 = %q", again.Content)
+	}
+
+	files, err := a.ListFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 || files[0].Name != "配置.xml" || files[0].Ext != ".xml" {
+		t.Fatalf("文件栏应只剩改名后的文件: %+v", files)
+	}
+}
+
 // 目录选择框的起点必须是真实存在的目录，否则 Windows 侧 SetFolder 会失败、
 // 对话框弹不出来，用户点「选择文件夹」只会看到报错。
 func TestDialogStartFolderFallsBackToExisting(t *testing.T) {
