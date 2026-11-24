@@ -3,6 +3,7 @@ package workspace
 
 import (
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -312,6 +313,156 @@ func DuplicateFolder(path string) (string, error) {
 func DeleteFolder(path string) error {
 	if err := os.RemoveAll(filepath.Clean(path)); err != nil {
 		return fmt.Errorf("删除文件夹失败: %w", err)
+	}
+	return nil
+}
+
+// ImportFiles 把窗口外拖进来的文件或文件夹复制到目标目录。
+// 重名时自动追加序号；源本来就在目标目录里（或目标在源目录内部）时跳过，
+// 避免把文件复制成自己的副本、也避免递归复制。
+func ImportFiles(folder string, sources []string) ([]model.FileEntry, error) {
+	target := filepath.Clean(folder)
+	info, err := os.Stat(target)
+	if err != nil || !info.IsDir() {
+		return nil, fmt.Errorf("目标文件夹不存在: %s", filepath.Base(target))
+	}
+
+	imported := make([]model.FileEntry, 0, len(sources))
+	for _, raw := range sources {
+		src := filepath.Clean(strings.TrimSpace(raw))
+		if src == "" {
+			continue
+		}
+		srcInfo, statErr := os.Stat(src)
+		if statErr != nil {
+			return imported, fmt.Errorf("无法读取 %s: %w", filepath.Base(src), statErr)
+		}
+		// 目标就在源目录里（或源本身就在目标目录里）时不复制，避免生成自己的副本。
+		if sameOrUnder(target, src) || strings.EqualFold(filepath.Dir(src), target) {
+			continue
+		}
+
+		dst, nameErr := availableCopyName(target, filepath.Base(src), srcInfo.IsDir())
+		if nameErr != nil {
+			return imported, nameErr
+		}
+		if srcInfo.IsDir() {
+			if err := copyDirInto(src, dst); err != nil {
+				return imported, fmt.Errorf("复制 %s 失败: %w", filepath.Base(src), err)
+			}
+			// 文件夹本身不是文件条目：把里面复制成功的文件逐个返回，供文件栏定位。
+			_ = filepath.WalkDir(dst, func(path string, entry fs.DirEntry, walkErr error) error {
+				if walkErr != nil || entry.IsDir() {
+					return nil
+				}
+				if info, infoErr := entry.Info(); infoErr == nil {
+					imported = append(imported, toEntry(info, filepath.Dir(path)))
+				}
+				return nil
+			})
+			continue
+		}
+		if err := copyFileInto(src, dst); err != nil {
+			return imported, fmt.Errorf("复制 %s 失败: %w", filepath.Base(src), err)
+		}
+		copied, statErr := os.Stat(dst)
+		if statErr != nil {
+			continue
+		}
+		imported = append(imported, toEntry(copied, target))
+	}
+	return imported, nil
+}
+
+// sameOrUnder 判断 child 是否就是 parent 或在 parent 里面（Windows 路径不区分大小写）。
+func sameOrUnder(child, parent string) bool {
+	c := strings.ToLower(filepath.Clean(child))
+	p := strings.ToLower(filepath.Clean(parent))
+	return c == p || strings.HasPrefix(c, p+string(filepath.Separator))
+}
+
+// availableCopyName 挑一个没被占用的落点：重名时文件名在扩展名前加 « (n)»，文件夹加在末尾。
+func availableCopyName(folder, name string, isDir bool) (string, error) {
+	candidate := filepath.Join(folder, name)
+	if _, err := os.Stat(candidate); os.IsNotExist(err) {
+		return candidate, nil
+	}
+	base, ext := name, ""
+	if !isDir {
+		base, ext = SplitName(name)
+	}
+	for i := 2; i <= 10000; i++ {
+		candidate = filepath.Join(folder, fmt.Sprintf("%s (%d)%s", base, i, ext))
+		if _, err := os.Stat(candidate); os.IsNotExist(err) {
+			return candidate, nil
+		}
+	}
+	return "", fmt.Errorf("同名文件过多: %s", name)
+}
+
+// copyFileInto 按字节复制，图片、压缩包等二进制文件同样能拖进来；写临时文件后 rename。
+func copyFileInto(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+
+	tmp, err := os.CreateTemp(filepath.Dir(dst), ".frost-import-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	cleanup := func() {
+		tmp.Close()
+		os.Remove(tmpName)
+	}
+	if _, err := io.Copy(tmp, in); err != nil {
+		cleanup()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		cleanup()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		os.Remove(tmpName)
+		return err
+	}
+	if err := os.Rename(tmpName, dst); err != nil {
+		os.Remove(tmpName)
+		return err
+	}
+	return nil
+}
+
+// copyDirInto 递归复制目录；符号链接不跟随，失败时清掉写了一半的目标目录。
+func copyDirInto(src, dst string) error {
+	copied := 0
+	err := filepath.WalkDir(src, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, path)
+		if err != nil {
+			return err
+		}
+		out := filepath.Join(dst, rel)
+		if entry.IsDir() {
+			return os.MkdirAll(out, 0o755)
+		}
+		if entry.Type()&fs.ModeSymlink != 0 {
+			return nil
+		}
+		copied++
+		if copied > maxDuplicateFolderFiles {
+			return fmt.Errorf("文件夹内文件过多（上限 %d 个）", maxDuplicateFolderFiles)
+		}
+		return copyFileInto(path, out)
+	})
+	if err != nil {
+		_ = os.RemoveAll(dst)
+		return err
 	}
 	return nil
 }

@@ -345,6 +345,10 @@ export const mock = {
     const { stem, ext } = splitName(src.name)
     return addFile(dirOf(path), `${stem} - 副本`, ext, contentOf(path))
   },
+  /** 浏览器预览拿不到系统文件路径，拖进来的文件没有可复制的源。 */
+  importFiles(): FileEntry[] {
+    return []
+  },
   chooseFolder(): string {
     return folder
   },
@@ -408,8 +412,9 @@ export const mock = {
         const counts = new Map<number, number>()
         v.forEach(x => counts.set(x, (counts.get(x) ?? 0) + 1))
         const best = Math.max(...counts.values())
+        if (best <= 1) return ok('众数', '每个值都只出现 1 次', 'text')
         const modes = [...counts.entries()].filter(([, n]) => n === best).map(([x]) => x)
-        return ok('众数', modes.map(fmt).join(' '), 'list')
+        return ok('众数', `${modes.map(fmt).join(' ')}\n（出现次数：${best}）`, 'list')
       }
       case 'pvariance':
       case 'svariance': {

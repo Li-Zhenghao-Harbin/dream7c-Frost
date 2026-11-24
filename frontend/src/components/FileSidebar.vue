@@ -21,6 +21,16 @@ const focused = ref('')
 /** 正在拖的文件路径，drop 前一直保留，方便统计整批。 */
 const dragging = ref<string[]>([])
 const drop = ref<{ path: string; pos: 'before' | 'after' | 'inside' | 'root' } | null>(null)
+/** 窗口外文件拖进来时的落点目录：文件夹行即自身，文件行取其所在目录，空白处为工作目录。 */
+const externalDir = ref('')
+/** 鼠标正悬停的那一行，只给这一行画落点提示。 */
+const externalRow = ref('')
+const externalRoot = computed(
+  () =>
+    Boolean(externalDir.value) &&
+    !externalRow.value &&
+    externalDir.value.toLowerCase() === workspace.settings.folderPath.toLowerCase(),
+)
 
 const tree = computed(() => buildFileTree(workspace.files, workspace.folders, workspace.settings.folderPath))
 const rows = computed<TreeRow[]>(() =>
@@ -51,6 +61,21 @@ watch(currentPath, path => {
   }
   void revealRow(path)
 })
+
+/** 窗口外文件刚复制进来：展开落点目录并选中新文件，避免复制进折叠目录后看不见。 */
+watch(
+  () => workspace.lastImport,
+  info => {
+    if (!info) return
+    expandTo(info.dir)
+    const first = info.paths[0]
+    if (!first) return
+    focused.value = first
+    ui.selection = info.paths
+    ui.selected = workspace.files.find(file => file.path === first) ?? null
+    void revealRow(first)
+  },
+)
 
 /** 未保存的文档路径，用来在文件行右侧点一个和标签一致的橙点。 */
 const dirtyPaths = computed(
@@ -400,6 +425,16 @@ function onKey(event: KeyboardEvent): void {
 
 // ------------------------------------------------------------ 拖拽
 
+/** 系统文件拖进窗口：dataTransfer 里带 Files，文件栏内部拖动不带。 */
+function carriesFiles(event: DragEvent): boolean {
+  return Boolean(event.dataTransfer && Array.from(event.dataTransfer.types).includes('Files'))
+}
+
+/** 落到这一行时文件该复制进哪个目录。 */
+function rowDir(row: TreeRow): string {
+  return row.node.dir ? row.node.path : dirOf(row.node.path)
+}
+
 function onDragStart(event: DragEvent, row: TreeRow): void {
   const entry = row.node.entry
   if (!entry) {
@@ -419,6 +454,15 @@ function onDragStart(event: DragEvent, row: TreeRow): void {
 }
 
 function onDragOver(event: DragEvent, row: TreeRow): void {
+  // 窗口外的文件：只提示落点，复制动作由系统拖放回调统一处理。
+  if (carriesFiles(event)) {
+    if (workspace.folderMissing) return
+    event.preventDefault()
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
+    externalDir.value = rowDir(row)
+    externalRow.value = row.node.path
+    return
+  }
   if (!dragging.value.length) return
   if (row.node.dir) {
     const target = row.node.path
@@ -447,6 +491,15 @@ function onDragOver(event: DragEvent, row: TreeRow): void {
 
 /** 列表空白处是工作目录根：把文件从子目录拖出来最顺手的地方。 */
 function onListDragOver(event: DragEvent): void {
+  if (carriesFiles(event)) {
+    if (workspace.folderMissing) return
+    if ((event.target as HTMLElement | null)?.closest('.row')) return
+    event.preventDefault()
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
+    externalDir.value = workspace.settings.folderPath
+    externalRow.value = ''
+    return
+  }
   if (!dragging.value.length) return
   if ((event.target as HTMLElement | null)?.closest('.row')) return
   event.preventDefault()
@@ -455,6 +508,13 @@ function onListDragOver(event: DragEvent): void {
 }
 
 async function onListDrop(event: DragEvent): Promise<void> {
+  if (carriesFiles(event)) {
+    // 只拦下浏览器的默认行为；真正的复制由 wails:file-drop 带真实路径完成。
+    event.preventDefault()
+    externalDir.value = ''
+    externalRow.value = ''
+    return
+  }
   if (drop.value?.pos !== 'root') return
   event.preventDefault()
   const moving = draggedEntries()
@@ -466,15 +526,34 @@ async function onListDrop(event: DragEvent): Promise<void> {
 function onDragLeave(event: DragEvent, row: TreeRow): void {
   const next = event.relatedTarget as Node | null
   if (next && (event.currentTarget as HTMLElement).contains(next)) return
+  if (externalDir.value) {
+    externalDir.value = ''
+    externalRow.value = ''
+  }
   if (drop.value?.path === row.node.path) drop.value = null
+}
+
+function onListDragLeave(event: DragEvent): void {
+  const next = event.relatedTarget as Node | null
+  if (next && (event.currentTarget as HTMLElement).contains(next)) return
+  externalDir.value = ''
+  externalRow.value = ''
 }
 
 function onDragEnd(): void {
   dragging.value = []
   drop.value = null
+  externalDir.value = ''
+  externalRow.value = ''
 }
 
 async function onDrop(event: DragEvent, row: TreeRow): Promise<void> {
+  if (carriesFiles(event)) {
+    event.preventDefault()
+    externalDir.value = ''
+    externalRow.value = ''
+    return
+  }
   event.preventDefault()
   const target = drop.value
   const moving = draggedEntries()
@@ -497,6 +576,7 @@ async function onDrop(event: DragEvent, row: TreeRow): Promise<void> {
 }
 
 function dropClass(row: TreeRow): string {
+  if (externalRow.value && row.node.path === externalRow.value) return 'drop-copy'
   const target = drop.value
   return target && target.path === row.node.path ? `drop-${target.pos}` : ''
 }
@@ -575,11 +655,12 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
     <div
       ref="listEl"
       class="list"
-      :class="{ 'root-drop': drop?.pos === 'root' }"
+      :class="{ 'root-drop': drop?.pos === 'root' || externalRoot }"
       tabindex="0"
       @keydown="onKey"
       @contextmenu.prevent="openBlankMenu"
       @dragover="onListDragOver"
+      @dragleave="onListDragLeave"
       @drop="onListDrop"
     >
       <div v-if="workspace.folderMissing" class="missing">
@@ -603,6 +684,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
           ]"
           type="button"
           :data-path="row.node.path"
+          :data-dir="row.node.dir ? '1' : '0'"
           :draggable="!row.node.dir"
           :style="{ paddingLeft: `${8 + row.depth * 14}px` }"
           @click="onRowClick($event, row)"
@@ -844,9 +926,14 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
   box-shadow: inset 0 -2px 0 var(--fr-primary);
 }
 
-.row.drop-inside {
+.row.drop-inside,
+.row.drop-copy {
   border-color: var(--fr-primary);
   background: var(--fr-primary-soft);
+}
+
+.row.drop-copy {
+  border-style: dashed;
 }
 
 .row.dir {

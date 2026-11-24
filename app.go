@@ -287,6 +287,16 @@ func (a *App) DuplicateFile(path string) (model.Document, error) {
 	return workspace.Duplicate(path)
 }
 
+// ImportFiles 把窗口外拖进来的文件（或文件夹）复制到文件栏落点目录。
+// paths 由系统拖放事件给出；dir 收敛回工作目录内的子文件夹。
+func (a *App) ImportFiles(dir string, paths []string) ([]model.FileEntry, error) {
+	folder := workspace.ResolveFolder(a.settings().FolderPath, dir)
+	if !workspace.FolderReady(folder) {
+		return nil, errors.New("目标文件夹不存在")
+	}
+	return workspace.ImportFiles(folder, paths)
+}
+
 // ChooseFolder 选工作目录。
 func (a *App) ChooseFolder() (string, error) {
 	path, err := wailsruntime.OpenDirectoryDialog(a.ctx, wailsruntime.OpenDialogOptions{
@@ -728,13 +738,17 @@ func formatResult(result compute.Result, label string, display compute.Display) 
 		text := num.Format(result.Number, display.Decimals)
 		return model.ComputeResult{OK: true, Label: label, Kind: "number", Text: text, Values: []string{text}, Detail: result.Note}
 	case "list":
+		// 列表结果的补充说明（如众数的出现次数）另起一行，标签保持干净。
+		text := display.Numbers(result.List)
+		if result.Note != "" {
+			text += "\n" + result.Note
+		}
 		return model.ComputeResult{
 			OK:     true,
 			Label:  label,
 			Kind:   "list",
-			Text:   display.Numbers(result.List),
+			Text:   text,
 			Values: formatAll(result.List, display.Decimals),
-			Detail: result.Note,
 		}
 	case "matrix":
 		return model.ComputeResult{OK: true, Label: label, Kind: "matrix", Text: display.Matrix(result.Matrix)}

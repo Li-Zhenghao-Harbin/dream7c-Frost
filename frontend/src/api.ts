@@ -108,6 +108,11 @@ export const api = {
     return isDesktop ? invoke(() => bind.DuplicateFile(path)) : pick(mock.duplicateFile(path))
   },
 
+  /** 把窗口外拖进来的文件复制到文件栏落点目录。 */
+  importFiles(dir: string, paths: string[]): Promise<FileEntry[]> {
+    return isDesktop ? invoke(() => bind.ImportFiles(dir, paths)) : pick(mock.importFiles())
+  },
+
   chooseFolder(): Promise<string> {
     return isDesktop ? invoke(() => bind.ChooseFolder()) : pick(mock.chooseFolder())
   },

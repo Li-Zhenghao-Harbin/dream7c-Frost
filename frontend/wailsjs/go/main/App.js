@@ -66,6 +66,10 @@ export function GetBootstrap() {
   return window['go']['main']['App']['GetBootstrap']();
 }
 
+export function ImportFiles(arg1, arg2) {
+  return window['go']['main']['App']['ImportFiles'](arg1, arg2);
+}
+
 export function ListFiles() {
   return window['go']['main']['App']['ListFiles']();
 }

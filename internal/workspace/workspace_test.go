@@ -599,3 +599,61 @@ func TestDuplicateFolder(t *testing.T) {
 		t.Fatalf("第二个副本名 = %q", filepath.Base(again))
 	}
 }
+
+func TestImportFilesCopiesNumberedAndSkipsSelf(t *testing.T) {
+	root := t.TempDir()
+	outside := t.TempDir()
+	src := filepath.Join(outside, "报告.md")
+	if err := os.WriteFile(src, []byte("# 一"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	first, err := ImportFiles(root, []string{src})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first) != 1 || first[0].Name != "报告.md" || first[0].Ext != ".md" {
+		t.Fatalf("首次导入 = %+v", first)
+	}
+	if data, err := os.ReadFile(filepath.Join(root, "报告.md")); err != nil || string(data) != "# 一" {
+		t.Fatalf("内容 = %q %v", data, err)
+	}
+
+	second, err := ImportFiles(root, []string{src})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(second) != 1 || second[0].Name != "报告 (2).md" {
+		t.Fatalf("重名编号 = %+v", second)
+	}
+
+	inside, err := ImportFiles(root, []string{filepath.Join(root, "报告.md")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inside) != 0 {
+		t.Fatalf("同目录文件不应复制成副本: %+v", inside)
+	}
+
+	dir := filepath.Join(outside, "资料")
+	if err := os.MkdirAll(filepath.Join(dir, "2026"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "2026", "x.bin"), []byte{0, 1, 2}, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	imported, err := ImportFiles(root, []string{dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(imported) != 1 || imported[0].Name != "x.bin" {
+		t.Fatalf("文件夹导入 = %+v", imported)
+	}
+	if data, err := os.ReadFile(filepath.Join(root, "资料", "2026", "x.bin")); err != nil || len(data) != 3 {
+		t.Fatalf("二进制内容 = %v %v", data, err)
+	}
+
+	if again, err := ImportFiles(dir, []string{dir}); err != nil || len(again) != 0 {
+		t.Fatalf("拖到自身应跳过: %+v %v", again, err)
+	}
+}

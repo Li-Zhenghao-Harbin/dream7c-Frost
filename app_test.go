@@ -5,6 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/shopspring/decimal"
+
+	"frost/internal/compute"
 	"frost/internal/settings"
 )
 
@@ -174,5 +177,58 @@ func TestDialogStartFolderFallsBackToExisting(t *testing.T) {
 	}
 	if info, err := os.Stat(got); err != nil || !info.IsDir() {
 		t.Fatalf("回退结果必须是已存在的目录: %q", got)
+	}
+}
+
+// 众数把「出现次数」放在结果下一行，标签本身保持「众数」。
+func TestFormatResultModeNoteOnNewLine(t *testing.T) {
+	result := compute.Result{
+		Kind: "list",
+		List: []decimal.Decimal{decimal.NewFromInt(2), decimal.NewFromInt(3)},
+		Note: "（出现次数：2）",
+	}
+	got := formatResult(result, "众数", compute.Display{Separator: " ", Decimals: 15})
+	if got.Text != "2 3\n（出现次数：2）" {
+		t.Fatalf("Text = %q", got.Text)
+	}
+	if got.Label != "众数" || got.Detail != "" {
+		t.Fatalf("Label = %q Detail = %q", got.Label, got.Detail)
+	}
+}
+
+// 系统拖放落到文件栏子目录：复制进该目录，原文件保留。
+func TestImportFilesIntoSubfolder(t *testing.T) {
+	a, work := newTestApp(t)
+	outside := t.TempDir()
+	src := filepath.Join(outside, "拖入.md")
+	if err := os.WriteFile(src, []byte("# 拖入"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sub := filepath.Join(work, "资料")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	entries, err := a.ImportFiles(sub, []string{src})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name != "拖入.md" || entries[0].Path != filepath.Join(sub, "拖入.md") {
+		t.Fatalf("导入结果 = %+v", entries)
+	}
+	if data, err := os.ReadFile(src); err != nil || string(data) != "# 拖入" {
+		t.Fatalf("原文件应保留: %q %v", data, err)
+	}
+	copied, err := os.ReadFile(filepath.Join(sub, "拖入.md"))
+	if err != nil || string(copied) != "# 拖入" {
+		t.Fatalf("副本内容 = %q %v", copied, err)
+	}
+
+	// 目录外路径收敛回工作目录根，不会写到别处。
+	if _, err := a.ImportFiles(filepath.Join(outside, "不存在"), []string{src}); err != nil {
+		t.Fatalf("无效子目录应回落到工作目录根: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(work, "拖入.md")); err != nil {
+		t.Fatalf("应复制到工作目录根: %v", err)
 	}
 }

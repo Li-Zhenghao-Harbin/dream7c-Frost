@@ -141,7 +141,7 @@ func RunValues(op string, a []decimal.Decimal) (Result, error) {
 		if values == nil {
 			return Result{Kind: "text", Note: "每个值都只出现 1 次"}, nil
 		}
-		return Result{Kind: "list", List: values, Note: fmt.Sprintf("出现 %d 次", count)}, nil
+		return Result{Kind: "list", List: values, Note: fmt.Sprintf("（出现次数：%d）", count)}, nil
 	case "abs":
 		return list(Abs(a), nil)
 	case "neg":

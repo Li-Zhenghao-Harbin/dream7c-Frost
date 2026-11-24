@@ -40,7 +40,6 @@ export interface OutputState {
   label: string
   text: string
   kind: OutputKind
-  tab: 'output' | 'log'
 }
 
 const HISTORY_LIMIT = 120
@@ -104,6 +103,8 @@ export const useWorkspace = defineStore('workspace', () => {
   const folderMissing = ref(false)
   /** 手工拖出来的顺序：小写目录 → 文件名列表，来自 bootstrap 并随时回写。 */
   const fileOrder = ref<Record<string, string[]>>({})
+  /** 刚拖进文件栏的外部文件：文件栏据此展开目标目录并选中第一份。 */
+  const lastImport = ref<{ dir: string; paths: string[] } | null>(null)
   const docs = ref<DocState[]>([])
   const paneIndex = ref<[number, number]>([-1, -1])
   /** 每个窗格自己的标签列表，存的是文档池下标；同一份文档可以同时挂在两组。 */
@@ -112,8 +113,7 @@ export const useWorkspace = defineStore('workspace', () => {
   const active = ref(0)
   /** 正在拖的标签下标，两个标签栏共享。 */
   const draggingTab = ref(-1)
-  const output = ref<OutputState>({ label: '', text: '', kind: 'ok', tab: 'output' })
-  const logs = ref<string[]>([])
+  const output = ref<OutputState>({ label: '', text: '', kind: 'ok' })
   const ans = ref('')
   const script = ref('')
   const stats = ref<TextStats>({ chars: 0, lines: 0, items: 0, numeric: false })
@@ -136,25 +136,16 @@ export const useWorkspace = defineStore('workspace', () => {
     return useUi()
   }
 
-  function log(line: string): void {
-    const now = new Date()
-    const time = [now.getHours(), now.getMinutes(), now.getSeconds()].map(n => String(n).padStart(2, '0')).join(':')
-    logs.value.push(`${time}  ${line}`)
-    if (logs.value.length > 500) logs.value.splice(0, logs.value.length - 500)
-  }
-
   function describeError(error: unknown): string {
     return error instanceof Error ? error.message : String(error)
   }
 
   function fail(error: unknown): void {
-    const message = describeError(error)
-    toast(message, 'error')
-    log(message)
+    toast(describeError(error), 'error')
   }
 
   function setOutput(label: string, text: string, kind: OutputKind = 'ok'): void {
-    output.value = { label, text, kind, tab: 'output' }
+    output.value = { label, text, kind }
     const panel = ui()
     panel.outputOpen = true
     if (kind === 'error') panel.outputHeight = Math.max(panel.outputHeight, 168)
@@ -163,12 +154,10 @@ export const useWorkspace = defineStore('workspace', () => {
   function applyResult(result: ComputeResult): void {
     if (!result.ok) {
       setOutput(result.label || '计算', result.detail || '计算失败', 'error')
-      log(`${result.label || '计算'}：${result.detail || '计算失败'}`)
       return
     }
     const label = result.detail ? `${result.label}（${result.detail}）` : result.label
     setOutput(label, result.text, 'ok')
-    log(`${label} → ${result.text.length > 160 ? `${result.text.slice(0, 160)}…` : result.text}`)
   }
 
   function scheduleStats(): void {
@@ -429,7 +418,6 @@ export const useWorkspace = defineStore('workspace', () => {
       folders.value = boot.folders ?? []
       folderMissing.value = !boot.folderReady
       warning.value = boot.warning
-      if (boot.warning) log(boot.warning)
       scheduleStats()
     } catch (error) {
       fail(error)
@@ -481,7 +469,6 @@ export const useWorkspace = defineStore('workspace', () => {
       const payload = await api.readFile(path)
       mountDoc(target, payload, false)
       attach(target)
-      log(`打开 ${docFileName(payload)}`)
       scheduleStats()
     } catch (error) {
       fail(error)
@@ -509,7 +496,6 @@ export const useWorkspace = defineStore('workspace', () => {
       const payload = await api.createTextFile(newFileDir())
       mountDoc(target, payload, false)
       attach(target)
-      log(`新建 ${docFileName(payload)}`)
       await refreshFiles()
       scheduleStats()
     } catch (error) {
@@ -529,7 +515,6 @@ export const useWorkspace = defineStore('workspace', () => {
       ui().selectedDir = created
       ui().selection = []
       ui().selected = null
-      log(`新建文件夹 ${created}`)
       return true
     } catch (error) {
       fail(error)
@@ -554,7 +539,6 @@ export const useWorkspace = defineStore('workspace', () => {
       doc.encoding = payload.encoding
       doc.dirty = false
       toast('已保存')
-      log(`保存 ${docFileName(doc)}`)
       await refreshFiles()
     } catch (error) {
       fail(error)
@@ -587,7 +571,6 @@ export const useWorkspace = defineStore('workspace', () => {
       doc.temp = false
       doc.dirty = false
       toast('已保存')
-      log(`保存 ${docFileName(payload)}`)
       await refreshFiles()
     } catch (error) {
       fail(error)
@@ -615,7 +598,6 @@ export const useWorkspace = defineStore('workspace', () => {
       doc.temp = false
       doc.dirty = false
       toast('已保存')
-      log(`另存为 ${docFileName(payload)}`)
       await refreshFiles()
     } catch (error) {
       fail(error)
@@ -662,7 +644,6 @@ export const useWorkspace = defineStore('workspace', () => {
       }
       mountDoc(target, payload, false)
       attach(target)
-      log(`打开 ${docFileName(payload)}`)
       scheduleStats()
     } catch (error) {
       fail(error)
@@ -670,9 +651,8 @@ export const useWorkspace = defineStore('workspace', () => {
   }
 
   async function renameFile(entry: FileEntry, name: string): Promise<void> {
-    // 先记下旧路径与旧名字：有的实现会就地改写 entry，等 await 回来再比对就晚了。
+    // 先记下旧路径：有的实现会就地改写 entry，等 await 回来再比对就晚了。
     const from = entry.path
-    const before = entry.name
     try {
       const payload = await api.renameFile(from, name)
       for (const doc of docs.value) {
@@ -683,7 +663,6 @@ export const useWorkspace = defineStore('workspace', () => {
           doc.ext = payload.ext ?? ''
         }
       }
-      log(`重命名 ${before} → ${docFileName(payload)}`)
       await refreshFiles()
       ui().renameTarget = null
     } catch (error) {
@@ -714,7 +693,6 @@ export const useWorkspace = defineStore('workspace', () => {
         .filter(index => index >= 0)
         .sort((a, b) => b - a)
       for (const index of opened) removeDoc(index)
-      log(entries.length === 1 ? `删除 ${entries[0].name}` : `删除 ${entries.length} 个文件`)
       ui().selection = []
       ui().selected = null
       await refreshFiles()
@@ -759,8 +737,6 @@ export const useWorkspace = defineStore('workspace', () => {
       }
       if (moving.length) {
         await refreshFiles()
-        const label = targetDir.split(/[\\/]/).filter(Boolean).pop() ?? targetDir
-        log(`移动 ${moving.length} 个文件到 ${label}`)
         toast(`已移动 ${moving.length} 个文件`)
       }
       ui().selection = landed.map(item => item.path)
@@ -792,7 +768,6 @@ export const useWorkspace = defineStore('workspace', () => {
     files.value = sortFiles(files.value)
     try {
       await api.setFileOrder(dir, names)
-      log('调整文件顺序')
     } catch (error) {
       fail(error)
     }
@@ -800,10 +775,36 @@ export const useWorkspace = defineStore('workspace', () => {
 
   async function duplicateFile(entry: FileEntry): Promise<void> {
     try {
-      const payload = await api.duplicateFile(entry.path)
-      log(`复制 ${entry.name} → ${docFileName(payload)}`)
+      await api.duplicateFile(entry.path)
       await refreshFiles()
       toast('已创建副本')
+    } catch (error) {
+      fail(error)
+    }
+  }
+
+  /** 窗口外拖进文件栏：按落点目录复制一份，原文件不动、也不自动打开。 */
+  async function importFiles(dir: string, paths: string[]): Promise<void> {
+    if (!paths.length) return
+    if (!(await checkFolder())) {
+      toast('工作目录不存在，请先在文件夹面板选择目录', 'error')
+      return
+    }
+    try {
+      const imported = await api.importFiles(dir, paths)
+      await refreshFiles()
+      if (!imported.length) {
+        toast('文件已在目标文件夹中')
+        return
+      }
+      const alive = new Set(files.value.map(file => file.path))
+      const entries = imported.filter(entry => alive.has(entry.path))
+      ui().selectedDir = dir
+      ui().selection = entries.map(entry => entry.path)
+      ui().selected = entries[0] ?? null
+      lastImport.value = { dir, paths: entries.map(entry => entry.path) }
+      const name = paths.length === 1 ? (paths[0].split(/[\\/]/).pop() ?? '') : ''
+      toast(name ? `已复制 ${name}` : `已复制 ${paths.length} 个文件`)
     } catch (error) {
       fail(error)
     }
@@ -850,7 +851,6 @@ export const useWorkspace = defineStore('workspace', () => {
       if (picked && pathUnder(picked.path, dir)) {
         ui().selected = { ...picked, path: next + picked.path.slice(dir.length) }
       }
-      log(`重命名文件夹 ${folderName(dir)} → ${name}`)
       ui().renameFolder = null
       await refreshFiles()
     } catch (error) {
@@ -860,8 +860,7 @@ export const useWorkspace = defineStore('workspace', () => {
 
   async function duplicateFolder(dir: string): Promise<void> {
     try {
-      const next = await api.duplicateFolder(dir)
-      log(`复制文件夹 ${folderName(dir)} → ${folderName(next)}`)
+      await api.duplicateFolder(dir)
       await refreshFiles()
       toast('已创建文件夹副本')
     } catch (error) {
@@ -895,7 +894,6 @@ export const useWorkspace = defineStore('workspace', () => {
       }
       ui().selection = []
       ui().selected = null
-      log(`删除文件夹 ${label}`)
       await refreshFiles()
       scheduleStats()
     } catch (error) {
@@ -1013,7 +1011,6 @@ export const useWorkspace = defineStore('workspace', () => {
     const text = selectedText(pane)
     if (!text) return
     await api.setClipboardText(text)
-    log(`复制 ${text.length} 个字符`)
   }
 
   async function cut(pane?: number): Promise<void> {
@@ -1023,7 +1020,6 @@ export const useWorkspace = defineStore('workspace', () => {
     const text = selectedText(target)
     await api.setClipboardText(text)
     replaceRange(target, start, end, '')
-    log(`剪切 ${text.length} 个字符`)
   }
 
   async function paste(pane?: number): Promise<void> {
@@ -1033,7 +1029,6 @@ export const useWorkspace = defineStore('workspace', () => {
     if (!text) return
     const { start, end } = selectionOf(target)
     replaceRange(target, start, end, text)
-    log(`粘贴 ${text.length} 个字符`)
   }
 
   function deleteSelection(pane?: number): void {
@@ -1082,7 +1077,6 @@ export const useWorkspace = defineStore('workspace', () => {
         return
       }
       replaceRange(target, start, end, result.text)
-      log(`快速生成 ${expr} → ${result.text.length > 80 ? `${result.text.slice(0, 80)}…` : result.text}`)
     } catch (error) {
       fail(error)
     }
@@ -1243,7 +1237,6 @@ export const useWorkspace = defineStore('workspace', () => {
       )
       if (payload.error) {
         setOutput('Solstice', payload.error, 'error')
-        log(`Solstice：${payload.error}`)
         return
       }
 
@@ -1253,17 +1246,14 @@ export const useWorkspace = defineStore('workspace', () => {
       for (const step of payload.steps ?? []) {
         if (!step.ok) {
           lastError = `${step.command}：${step.error}`
-          log(`Solstice 失败 ${step.command} → ${step.error}`)
           continue
         }
         lastText = step.text
         if (step.target === 'clipboard') clipboard = step.text
-        log(`Solstice ${step.command} → ${step.text.length > 160 ? `${step.text.slice(0, 160)}…` : step.text}`)
       }
 
       if (payload.docs) {
         // 两组可能开着同一份文档，写回按文档去重，后写的结果覆盖前面的。
-        const opened = [0, 1].map(pane => paneIndex.value[pane]).filter(index => index >= 0)
         const writes = new Map<number, string>()
         payload.docs.forEach((content, pane) => {
           if (pane > 1) return
@@ -1277,7 +1267,6 @@ export const useWorkspace = defineStore('workspace', () => {
           }
           writes.set(index, content)
         })
-        if (writes.size < opened.length) log('两个窗格是同一份文档，写回保留最后一次结果')
         for (const [index, content] of writes) {
           const doc = docs.value[index]
           if (!doc || doc.content === content) continue
@@ -1289,7 +1278,6 @@ export const useWorkspace = defineStore('workspace', () => {
 
       if (clipboard !== null) {
         await api.setClipboardText(clipboard)
-        log('Solstice 结果已复制到剪贴板')
       }
 
       ans.value = payload.ans
@@ -1310,11 +1298,7 @@ export const useWorkspace = defineStore('workspace', () => {
   }
 
   function clearOutput(): void {
-    output.value = { label: '', text: '', kind: 'ok', tab: 'output' }
-  }
-
-  function clearLog(): void {
-    logs.value = []
+    output.value = { label: '', text: '', kind: 'ok' }
   }
 
   // ------------------------------------------------------------ 设置
@@ -1326,7 +1310,6 @@ export const useWorkspace = defineStore('workspace', () => {
       settings.value = saved
       if (before !== saved.folderPath) {
         await refreshFiles()
-        log(`工作目录 → ${saved.folderPath}`)
       }
       if (!silent) toast('设置已保存')
       return saved
@@ -1347,7 +1330,6 @@ export const useWorkspace = defineStore('workspace', () => {
       if (!path) return
       await api.saveAs(path, output.value.text, 'UTF-8')
       toast('已另存')
-      log(`输出另存为 ${path}`)
       await refreshFiles()
     } catch (error) {
       fail(error)
@@ -1380,13 +1362,13 @@ export const useWorkspace = defineStore('workspace', () => {
     files,
     folders,
     folderMissing,
+    lastImport,
     docs,
     paneTabs,
     draggingTab,
     layout,
     active,
     output,
-    logs,
     ans,
     script,
     stats,
@@ -1421,6 +1403,7 @@ export const useWorkspace = defineStore('workspace', () => {
     moveFiles,
     reorderFiles,
     duplicateFile,
+    importFiles,
     reveal,
     copyPath,
     renameFolder,
@@ -1448,7 +1431,6 @@ export const useWorkspace = defineStore('workspace', () => {
     runScript,
     copyOutput,
     clearOutput,
-    clearLog,
     applySettings,
     toggleWordWrap,
     saveOutputAs,
@@ -1457,6 +1439,5 @@ export const useWorkspace = defineStore('workspace', () => {
     replaceRange,
     scheduleStats,
     setOutput,
-    log,
   }
 })

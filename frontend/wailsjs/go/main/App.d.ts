@@ -35,6 +35,8 @@ export function GenerateData(arg1:main.GenerateRequest):Promise<model.ComputeRes
 
 export function GetBootstrap():Promise<model.Bootstrap>;
 
+export function ImportFiles(arg1:string,arg2:Array<string>):Promise<Array<model.FileEntry>>;
+
 export function ListFiles():Promise<Array<model.FileEntry>>;
 
 export function ListFolders():Promise<Array<string>>;

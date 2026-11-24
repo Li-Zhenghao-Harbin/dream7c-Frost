@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 
-import { EventsOn } from '../wailsjs/runtime/runtime'
+import { EventsOn, OnFileDrop, OnFileDropOff } from '../wailsjs/runtime/runtime'
 import { api, isDesktop } from './api'
 import { applyTheme, normalizeTheme, restoreTheme } from './composables/theme'
 import AboutDialog from './components/AboutDialog.vue'
@@ -32,7 +32,7 @@ const workspace = useWorkspace()
 restoreTheme()
 
 let stopCloseEvent: (() => void) | null = null
-let stopDropEvent: (() => void) | null = null
+let fileDropReady = false
 
 const splitStyle = computed(() => {
   if (workspace.layout === 'single') return [{}, {}]
@@ -199,25 +199,63 @@ watch(
   value => applyTheme(normalizeTheme(value.theme)),
 )
 
+// ------------------------------------------------------------ 系统拖放
+
+/**
+ * 落点在文件栏里时返回要复制进的目录：
+ * 文件夹行就是它自己，文件行取其所在目录，搜索框/空白处回工作目录根。
+ * 不在文件栏（编辑区等）返回 null。
+ */
+function sidebarDropDir(x: number, y: number): string | null {
+  const element = document.elementFromPoint(x, y)
+  if (!element?.closest('.sidebar')) return null
+  const row = element.closest<HTMLElement>('.row')
+  if (!row) return workspace.settings.folderPath
+  const path = row.dataset.path ?? ''
+  if (!path) return workspace.settings.folderPath
+  if (row.dataset.dir === '1') return path
+  const cut = Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/'))
+  return cut > 0 ? path.slice(0, cut) : workspace.settings.folderPath
+}
+
+/** 无论落在哪里都拦掉浏览器的默认行为（下载 / 导航），复制与打开都由应用处理。 */
+function swallowFileDrag(event: DragEvent): void {
+  if (!event.dataTransfer) return
+  if (!Array.from(event.dataTransfer.types).includes('Files')) return
+  event.preventDefault()
+}
+
 onMounted(() => {
   window.addEventListener('keydown', onKeydown)
+  window.addEventListener('dragover', swallowFileDrag, true)
+  window.addEventListener('drop', swallowFileDrag, true)
   if (isDesktop) {
     stopCloseEvent = EventsOn('app:close-request', () => {
       ui.closeGuardOpen = true
     })
-    stopDropEvent = EventsOn('wails:file-drop', (_x: number, _y: number, paths: string[]) => {
-      // 任何文件都尝试打开；文件夹与二进制文件由后端给出提示。
-      const target = paths[0]
-      if (target) void workspace.openFile(target)
-    })
+    // useDropTarget = false：整扇窗口都收事件，再按坐标决定是「复制进文件栏」还是「打开」。
+    OnFileDrop((x, y, paths) => {
+      const files = paths.filter(Boolean)
+      if (!files.length) return
+      const dir = sidebarDropDir(x, y)
+      if (dir !== null) {
+        void workspace.importFiles(dir, files)
+        return
+      }
+      // 落在编辑区：任何文件都尝试打开，二进制与文件夹由后端给出提示。
+      void workspace.openFile(files[0])
+    }, false)
+    fileDropReady = true
   }
   void workspace.bootstrap()
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('dragover', swallowFileDrag, true)
+  window.removeEventListener('drop', swallowFileDrag, true)
   stopCloseEvent?.()
-  stopDropEvent?.()
+  if (fileDropReady) OnFileDropOff()
 })
 </script>
 
