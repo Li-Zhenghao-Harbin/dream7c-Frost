@@ -182,6 +182,8 @@ function onRowMenu(event: MouseEvent, row: TreeRow): void {
 
 /** 列表空白处代表工作目录根，与「拖到空白处回根」同一语义。 */
 function openBlankMenu(event: MouseEvent): void {
+  // 工作目录不可用时不给新建入口，先把目录选回来。
+  if (workspace.folderMissing) return
   const target = event.target as HTMLElement | null
   if (target?.closest('.row')) return
   focused.value = ''
@@ -189,6 +191,11 @@ function openBlankMenu(event: MouseEvent): void {
   ui.selection = []
   ui.selected = null
   openDirMenu(event, workspace.settings.folderPath, true)
+}
+
+/** 工作目录被删掉/不可达时，在面板里直接换一个。 */
+async function chooseFolder(): Promise<void> {
+  await workspace.chooseFolder()
 }
 
 /** 展开目标目录的整条路径，免得新建的东西落在折叠的目录里看不见。 */
@@ -506,12 +513,19 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
         class="search-input"
         placeholder="搜索"
         spellcheck="false"
+        :disabled="workspace.folderMissing"
         @keydown.down.prevent="move(1)"
         @keydown.up.prevent="move(-1)"
         @keydown.enter.prevent="activateFocused()"
         @keydown.esc="query = ''"
       />
-      <button class="fr-icon-btn tiny" type="button" title="新建文件" @click="createHere()">
+      <button
+        class="fr-icon-btn tiny"
+        type="button"
+        :title="workspace.folderMissing ? '工作目录不存在' : '新建文件'"
+        :disabled="workspace.folderMissing"
+        @click="createHere()"
+      >
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
           <path d="M12 5v14M5 12h14" stroke-linecap="round" />
         </svg>
@@ -528,78 +542,92 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
       @dragover="onListDragOver"
       @drop="onListDrop"
     >
-      <button
-        v-for="row in rows"
-        :key="row.node.path"
-        class="row"
-        :class="[
-          {
-            dir: row.node.dir,
-            on: currentPath === row.node.path,
-            picked: focused === row.node.path,
-            sel: isSelected(row.node.path),
-          },
-          dropClass(row),
-        ]"
-        type="button"
-        :data-path="row.node.path"
-        :draggable="!row.node.dir"
-        :style="{ paddingLeft: `${8 + row.depth * 14}px` }"
-        @click="onRowClick($event, row)"
-        @contextmenu="onRowMenu($event, row)"
-        @dragstart="onDragStart($event, row)"
-        @dragend="onDragEnd"
-        @dragover="onDragOver($event, row)"
-        @dragleave="onDragLeave($event, row)"
-        @drop="onDrop($event, row)"
-      >
-        <span class="chev" :class="{ open: row.node.dir && isOpen(row) }">
+      <div v-if="workspace.folderMissing" class="missing">
+        <svg class="missing-glyph" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M3.5 7.4a1.6 1.6 0 0 1 1.6-1.6h3.6l1.7 2h8.5a1.6 1.6 0 0 1 1.6 1.6v7.8a1.6 1.6 0 0 1-1.6 1.6H5.1a1.6 1.6 0 0 1-1.6-1.6z" />
+          <path d="M9.6 12.3l4.8 4.8M14.4 12.3l-4.8 4.8" stroke-linecap="round" />
+        </svg>
+        <p class="missing-title">工作目录不存在</p>
+        <p class="missing-path" :title="workspace.settings.folderPath">
+          {{ workspace.settings.folderPath || '尚未选择目录' }}
+        </p>
+        <button class="fr-btn primary" type="button" @click="chooseFolder()">选择文件夹</button>
+      </div>
+
+      <template v-else>
+        <button
+          v-for="row in rows"
+          :key="row.node.path"
+          class="row"
+          :class="[
+            {
+              dir: row.node.dir,
+              on: currentPath === row.node.path,
+              picked: focused === row.node.path,
+              sel: isSelected(row.node.path),
+            },
+            dropClass(row),
+          ]"
+          type="button"
+          :data-path="row.node.path"
+          :draggable="!row.node.dir"
+          :style="{ paddingLeft: `${8 + row.depth * 14}px` }"
+          @click="onRowClick($event, row)"
+          @contextmenu="onRowMenu($event, row)"
+          @dragstart="onDragStart($event, row)"
+          @dragend="onDragEnd"
+          @dragover="onDragOver($event, row)"
+          @dragleave="onDragLeave($event, row)"
+          @drop="onDrop($event, row)"
+        >
+          <span class="chev" :class="{ open: row.node.dir && isOpen(row) }">
+            <svg
+              v-if="row.node.dir"
+              width="9"
+              height="9"
+              viewBox="0 0 10 10"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M3.4 1.6L6.8 5l-3.4 3.4" />
+            </svg>
+          </span>
           <svg
             v-if="row.node.dir"
-            width="9"
-            height="9"
-            viewBox="0 0 10 10"
+            class="glyph folder"
+            width="13"
+            height="13"
+            viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
+            stroke-width="1.7"
           >
-            <path d="M3.4 1.6L6.8 5l-3.4 3.4" />
+            <path d="M3.5 7.4a1.6 1.6 0 0 1 1.6-1.6h3.6l1.7 2h8.5a1.6 1.6 0 0 1 1.6 1.6v7.8a1.6 1.6 0 0 1-1.6 1.6H5.1a1.6 1.6 0 0 1-1.6-1.6z" />
           </svg>
-        </span>
-        <svg
-          v-if="row.node.dir"
-          class="glyph folder"
-          width="13"
-          height="13"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.7"
-        >
-          <path d="M3.5 7.4a1.6 1.6 0 0 1 1.6-1.6h3.6l1.7 2h8.5a1.6 1.6 0 0 1 1.6 1.6v7.8a1.6 1.6 0 0 1-1.6 1.6H5.1a1.6 1.6 0 0 1-1.6-1.6z" />
-        </svg>
-        <svg
-          v-else
-          class="glyph"
-          width="13"
-          height="13"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.7"
-        >
-          <path d="M6.5 3.5h7l4.5 4.5v12.5h-11.5z" stroke-linejoin="round" />
-          <path d="M13.5 3.5V8h4.5" stroke-linejoin="round" />
-        </svg>
-        <span class="row-name">{{ row.node.name }}</span>
-        <span class="tail">
-          <span v-if="row.hint" class="row-hint">{{ row.hint }}</span>
-          <span v-if="!row.node.dir && isDirty(row.node.path)" class="dot" />
-        </span>
-      </button>
-      <p v-if="!rows.length" class="empty">{{ query.trim() ? '没有匹配' : '没有文件' }}</p>
+          <svg
+            v-else
+            class="glyph"
+            width="13"
+            height="13"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+          >
+            <path d="M6.5 3.5h7l4.5 4.5v12.5h-11.5z" stroke-linejoin="round" />
+            <path d="M13.5 3.5V8h4.5" stroke-linejoin="round" />
+          </svg>
+          <span class="row-name">{{ row.node.name }}</span>
+          <span class="tail">
+            <span v-if="row.hint" class="row-hint">{{ row.hint }}</span>
+            <span v-if="!row.node.dir && isDirty(row.node.path)" class="dot" />
+          </span>
+        </button>
+        <p v-if="!rows.length" class="empty">{{ query.trim() ? '没有匹配' : '没有文件' }}</p>
+      </template>
       <div v-if="dragging.length" class="root-hint">拖到空白处移到工作目录</div>
     </div>
 
@@ -668,6 +696,11 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
 
 .search-input:focus {
   border-bottom-color: var(--fr-primary);
+}
+
+.search-input:disabled {
+  color: var(--fr-faint);
+  cursor: not-allowed;
 }
 
 .tiny {
@@ -813,6 +846,40 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
   color: var(--fr-faint);
   font-size: 12.5px;
   text-align: center;
+}
+
+/* 工作目录被删掉或盘不在：面板里直接换一个，不用先去设置 */
+.missing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  margin-top: 26px;
+  padding: 20px 14px;
+  border: 1px dashed var(--fr-border-strong);
+  border-radius: 10px;
+  text-align: center;
+}
+
+.missing-glyph {
+  color: var(--fr-faint);
+}
+
+.missing-title {
+  margin: 0;
+  color: var(--fr-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.missing-path {
+  max-width: 100%;
+  margin: 0 0 4px;
+  overflow: hidden;
+  color: var(--fr-faint);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .root-hint {

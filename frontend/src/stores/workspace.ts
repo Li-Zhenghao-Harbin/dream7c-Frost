@@ -92,6 +92,8 @@ export const useWorkspace = defineStore('workspace', () => {
   const files = ref<FileEntry[]>([])
   /** 工作目录下的全部子目录；空文件夹也要出现在文件树里。 */
   const folders = ref<string[]>([])
+  /** 工作目录被删掉或所在盘不可用：文件栏改为提示重新选择，不再展示空列表。 */
+  const folderMissing = ref(false)
   /** 手工拖出来的顺序：小写目录 → 文件名列表，来自 bootstrap 并随时回写。 */
   const fileOrder = ref<Record<string, string[]>>({})
   const docs = ref<DocState[]>([])
@@ -379,6 +381,7 @@ export const useWorkspace = defineStore('workspace', () => {
       fileOrder.value = boot.order ?? {}
       files.value = sortFiles(boot.files ?? [])
       folders.value = boot.folders ?? []
+      folderMissing.value = !boot.folderReady
       warning.value = boot.warning
       if (boot.warning) log(boot.warning)
       scheduleStats()
@@ -396,9 +399,29 @@ export const useWorkspace = defineStore('workspace', () => {
       const [list, dirs] = await Promise.all([api.listFiles(), api.listFolders()])
       files.value = sortFiles(list)
       folders.value = dirs
+      folderMissing.value = false
     } catch (error) {
+      // 列表失败时再问一次目录本身：目录没了就留给文件栏提示重新选择，
+      // 其它错误（权限等）保留已有列表，免得一次抖动把面板清空。
+      const ready = await api.folderReady().catch(() => false)
+      folderMissing.value = !ready
+      if (!ready) {
+        files.value = []
+        folders.value = []
+      }
       fail(error)
     }
+  }
+
+  /** 目录可能被外部删掉：新建与保存前先确认，避免把文件写到兜底位置。 */
+  async function checkFolder(): Promise<boolean> {
+    const ready = await api.folderReady().catch(() => false)
+    folderMissing.value = !ready
+    if (!ready) {
+      files.value = []
+      folders.value = []
+    }
+    return ready
   }
 
   async function openFile(path: string, pane?: number): Promise<void> {
@@ -431,6 +454,10 @@ export const useWorkspace = defineStore('workspace', () => {
   }
 
   async function createNewFile(pane?: number): Promise<void> {
+    if (!(await checkFolder())) {
+      toast('工作目录不存在，请先在文件夹面板选择目录', 'error')
+      return
+    }
     const target = pane ?? active.value
     try {
       const payload = await api.createTextFile(newFileDir())
@@ -446,6 +473,10 @@ export const useWorkspace = defineStore('workspace', () => {
 
   /** 在指定目录（默认文件栏选中目录）新建子文件夹，成功后把它设为当前目录。 */
   async function createFolder(name: string, parent?: string): Promise<boolean> {
+    if (!(await checkFolder())) {
+      toast('工作目录不存在，请先在文件夹面板选择目录', 'error')
+      return false
+    }
     try {
       const created = await api.createFolder(parent || newFileDir(), name)
       await refreshFiles()
@@ -466,7 +497,7 @@ export const useWorkspace = defineStore('workspace', () => {
     const doc = docs.value[index]
     if (!doc) return
     if (!doc.path || doc.temp) {
-      await saveIndexAs(index)
+      await saveIntoFolder(index)
       return
     }
     busy.value = true
@@ -478,6 +509,38 @@ export const useWorkspace = defineStore('workspace', () => {
       doc.dirty = false
       toast('已保存')
       log(`保存 ${doc.name}.txt`)
+      await refreshFiles()
+    } catch (error) {
+      fail(error)
+    } finally {
+      busy.value = false
+    }
+  }
+
+  /**
+   * 没有路径的文档（临时文件、Solstice 生成的结果）直接落到文件栏当前目录：
+   * 由后端把缺失的目录建出来，重名自动编号，不弹系统「另存为」。
+   */
+  async function saveIntoFolder(index: number): Promise<void> {
+    const doc = docs.value[index]
+    if (!doc) return
+    if (!(await checkFolder())) {
+      toast('工作目录不存在，请先在文件夹面板选择目录', 'error')
+      return
+    }
+    busy.value = true
+    try {
+      const payload = await api.saveDocument(newFileDir(), doc.name || '未命名', doc.content, doc.encoding)
+      doc.name = payload.name
+      doc.path = payload.path
+      doc.encoding = payload.encoding
+      doc.size = payload.size
+      doc.created = payload.created || doc.created
+      doc.modified = payload.modified
+      doc.temp = false
+      doc.dirty = false
+      toast('已保存')
+      log(`保存 ${payload.name}.txt`)
       await refreshFiles()
     } catch (error) {
       fail(error)
@@ -1262,6 +1325,7 @@ export const useWorkspace = defineStore('workspace', () => {
     fonts,
     files,
     folders,
+    folderMissing,
     docs,
     paneTabs,
     draggingTab,

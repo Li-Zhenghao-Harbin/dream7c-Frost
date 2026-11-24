@@ -199,6 +199,7 @@ export namespace model {
 	    folders: string[];
 	    order: Record<string, Array<string>>;
 	    warning: string;
+	    folderReady: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Bootstrap(source);
@@ -213,6 +214,7 @@ export namespace model {
 	        this.folders = source["folders"];
 	        this.order = source["order"];
 	        this.warning = source["warning"];
+	        this.folderReady = source["folderReady"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

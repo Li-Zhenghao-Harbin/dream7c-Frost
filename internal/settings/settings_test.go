@@ -3,6 +3,7 @@ package settings
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -39,6 +40,53 @@ func TestLoadCreatesFileAndFolder(t *testing.T) {
 	file := filepath.Join(root, "dream7c Frost", "settings.json")
 	if _, err := os.Stat(file); err != nil {
 		t.Fatalf("设置文件未创建: %s", file)
+	}
+}
+
+func TestMissingFolderAsksForReselect(t *testing.T) {
+	root := isolate(t)
+	m, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	work := filepath.Join(root, "工作")
+	if err := os.MkdirAll(work, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfg := m.Get()
+	cfg.FolderPath = work
+	if _, err := m.Save(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(work); err != nil {
+		t.Fatal(err)
+	}
+
+	reloaded, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(work); !os.IsNotExist(err) {
+		t.Fatal("目录不在时不应自动重建")
+	}
+	if reloaded.Get().FolderPath != work {
+		t.Fatalf("设置里的目录应保留原值: %q", reloaded.Get().FolderPath)
+	}
+	if !strings.Contains(reloaded.Warning(), "重新选择") {
+		t.Fatalf("应提示重新选择，warning = %q", reloaded.Warning())
+	}
+
+	// 目录丢了也要能改其它设置，否则用户连主题都调不了。
+	next := reloaded.Get()
+	next.FontSize = 16
+	if _, err := reloaded.Save(next); err != nil {
+		t.Fatalf("目录缺失时保存其它设置应成功: %v", err)
+	}
+
+	next = reloaded.Get()
+	next.FolderPath = filepath.Join(root, "没有这个目录")
+	if _, err := reloaded.Save(next); err == nil {
+		t.Fatal("换到不存在的目录应被拒绝")
 	}
 }
 

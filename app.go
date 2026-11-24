@@ -78,13 +78,14 @@ func (a *App) GetBootstrap() model.Bootstrap {
 		warning = joinWarnings(warning, folderErr.Error())
 	}
 	return model.Bootstrap{
-		Version:  productVersion(),
-		Settings: cfg,
-		Fonts:    fontChoices(),
-		Files:    files,
-		Folders:  folders,
-		Order:    a.fileOrder(),
-		Warning:  warning,
+		Version:     productVersion(),
+		Settings:    cfg,
+		Fonts:       fontChoices(),
+		Files:       files,
+		Folders:     folders,
+		Order:       a.fileOrder(),
+		Warning:     warning,
+		FolderReady: workspace.FolderReady(cfg.FolderPath),
 	}
 }
 
@@ -111,6 +112,11 @@ func (a *App) settings() model.Settings {
 	return a.cfg.Get()
 }
 
+// FolderReady 报告工作目录是否可用：文件栏据此提示重新选择目录。
+func (a *App) FolderReady() bool {
+	return workspace.FolderReady(a.settings().FolderPath)
+}
+
 // ListFiles 重读工作目录。
 func (a *App) ListFiles() ([]model.FileEntry, error) {
 	return workspace.List(a.settings().FolderPath)
@@ -123,7 +129,10 @@ func (a *App) ListFolders() ([]string, error) {
 
 // CreateFolder 在指定目录（默认工作目录）下新建一个子文件夹。
 func (a *App) CreateFolder(parent, name string) (string, error) {
-	folder := workspace.ResolveFolder(a.settings().FolderPath, parent)
+	folder, err := workspace.ResolveFolderCreate(a.settings().FolderPath, parent)
+	if err != nil {
+		return "", err
+	}
 	return workspace.CreateFolder(folder, name)
 }
 
@@ -173,9 +182,26 @@ func (a *App) folderTarget(path string) (string, error) {
 }
 
 // CreateTextFile 在指定目录（默认工作目录）直接建一个空 .txt，重名自动编号。
+// 目标子目录被删掉时直接建出来，不因目录缺失把文件丢到其它地方。
 func (a *App) CreateTextFile(dir string) (model.Document, error) {
-	folder := workspace.ResolveFolder(a.settings().FolderPath, dir)
+	folder, err := workspace.ResolveFolderCreate(a.settings().FolderPath, dir)
+	if err != nil {
+		return model.Document{}, err
+	}
 	return workspace.CreateNumbered(folder, "新建文件", "")
+}
+
+// SaveDocument 保存一份还没有路径的文档（临时文件、Solstice 生成的结果）：
+// 直接写进工作目录或当前子目录，目录不存在就建出来，重名自动编号。
+// 只有显式的「另存为」才会弹系统对话框。
+func (a *App) SaveDocument(dir, name, content, encoding string) (model.Document, error) {
+	folder, err := workspace.ResolveFolderCreate(a.settings().FolderPath, dir)
+	if err != nil {
+		return model.Document{}, err
+	}
+	a.saveMu.Lock()
+	defer a.saveMu.Unlock()
+	return workspace.SaveNew(folder, name, content, encoding)
 }
 
 // ReadFile 读取一个 .txt。
@@ -289,6 +315,9 @@ func (a *App) ResetFolder() (model.Settings, error) {
 	}
 	if a.cfg == nil {
 		return a.settings(), errors.New("设置不可用")
+	}
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		return a.settings(), fmt.Errorf("无法创建工作目录: %w", err)
 	}
 	return a.cfg.SetFolder(folder)
 }

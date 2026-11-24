@@ -27,6 +27,8 @@ export function DuplicateFolder(arg1:string):Promise<string>;
 
 export function FolderName(arg1:string):Promise<string>;
 
+export function FolderReady():Promise<boolean>;
+
 export function ForceClose():Promise<void>;
 
 export function GenerateData(arg1:main.GenerateRequest):Promise<model.ComputeResult>;
@@ -62,6 +64,8 @@ export function RunSolstice(arg1:main.SolsticeRequest):Promise<main.SolsticeResu
 export function SampleData(arg1:main.SampleRequest):Promise<model.ComputeResult>;
 
 export function SaveAs(arg1:string,arg2:string,arg3:string):Promise<model.Document>;
+
+export function SaveDocument(arg1:string,arg2:string,arg3:string,arg4:string):Promise<model.Document>;
 
 export function SaveSettings(arg1:model.Settings):Promise<model.Settings>;
 

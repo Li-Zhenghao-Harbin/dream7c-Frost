@@ -41,6 +41,8 @@ export interface Bootstrap {
   /** 手工拖出来的文件顺序：小写目录 → 文件名列表。 */
   order: Record<string, string[]>
   warning: string
+  /** 工作目录当前是否可用；false 时文件栏提示重新选择。 */
+  folderReady: boolean
 }
 
 export interface TextStats {

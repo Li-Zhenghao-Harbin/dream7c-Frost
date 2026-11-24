@@ -7,6 +7,7 @@
 *.test
 *.out
 *.syso
+/product
 
 # 依赖（本项目全部走 module proxy，不需要 vendor）
 /vendor/

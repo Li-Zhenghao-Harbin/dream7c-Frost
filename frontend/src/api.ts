@@ -39,6 +39,10 @@ export const api = {
     return isDesktop ? invoke(() => bind.GetBootstrap()) : pick(mock.getBootstrap())
   },
 
+  folderReady(): Promise<boolean> {
+    return isDesktop ? invoke(() => bind.FolderReady()) : pick(mock.folderReady())
+  },
+
   listFiles(): Promise<FileEntry[]> {
     return isDesktop ? invoke(() => bind.ListFiles()) : pick(mock.listFiles() as FileEntry[])
   },
@@ -109,6 +113,12 @@ export const api = {
 
   saveAs(path: string, content: string, encoding: string): Promise<DocPayload> {
     return isDesktop ? invoke(() => bind.SaveAs(path, content, encoding)) : pick(mock.saveAs(path, content, encoding))
+  },
+
+  saveDocument(dir: string, name: string, content: string, encoding: string): Promise<DocPayload> {
+    return isDesktop
+      ? invoke(() => bind.SaveDocument(dir, name, content, encoding))
+      : pick(mock.saveDocument(dir, name, content, encoding))
   },
 
   saveSettings(settings: Settings): Promise<Settings> {

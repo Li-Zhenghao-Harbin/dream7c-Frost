@@ -182,6 +182,91 @@ func TestCreateNumberedAvoidsConflict(t *testing.T) {
 	}
 }
 
+func TestFolderReady(t *testing.T) {
+	root := t.TempDir()
+	if !FolderReady(root) {
+		t.Fatal("临时目录应可用")
+	}
+	if FolderReady("") {
+		t.Fatal("空路径不算可用")
+	}
+	if FolderReady(filepath.Join(root, "没有这个目录")) {
+		t.Fatal("缺失目录不算可用")
+	}
+	file := filepath.Join(root, "a.txt")
+	if err := os.WriteFile(file, []byte("1"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if FolderReady(file) {
+		t.Fatal("普通文件不算工作目录")
+	}
+}
+
+func TestResolveFolderCreate(t *testing.T) {
+	root := t.TempDir()
+	missing := filepath.Join(root, "数据", "2026")
+	got, err := ResolveFolderCreate(root, missing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != missing {
+		t.Fatalf("缺失子目录应被建出来: %q", got)
+	}
+	if info, err := os.Stat(missing); err != nil || !info.IsDir() {
+		t.Fatalf("目标目录没有创建: %v", err)
+	}
+	if got, err := ResolveFolderCreate(root, ""); err != nil || got != filepath.Clean(root) {
+		t.Fatalf("空目录应收敛到根: %q %v", got, err)
+	}
+	if got, err := ResolveFolderCreate(root, filepath.Dir(root)); err != nil || got != filepath.Clean(root) {
+		t.Fatalf("目录外应收敛到根: %q %v", got, err)
+	}
+
+	gone := filepath.Join(t.TempDir(), "已拔掉的盘")
+	if _, err := ResolveFolderCreate(gone, ""); err == nil {
+		t.Fatal("工作目录不存在时应报错，不能落到当前进程目录")
+	}
+}
+
+func TestSaveNewCreatesFolderAndNumbers(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "数据", "2026")
+	first, err := SaveNew(dir, "临时文件", "1 2 3", "UTF-8")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Name != "临时文件" || first.Content != "1 2 3" {
+		t.Fatalf("首次保存结果 %+v", first)
+	}
+	if filepath.Dir(first.Path) != dir {
+		t.Fatalf("没有落在指定目录: %q", first.Path)
+	}
+	second, err := SaveNew(dir, "临时文件", "4 5", "UTF-8")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Name != "临时文件 (2)" {
+		t.Fatalf("重名保存应编号: %q", second.Name)
+	}
+	if _, err := os.Stat(first.Path); err != nil {
+		t.Fatalf("首个文件应保留: %v", err)
+	}
+}
+
+func TestSaveNewKeepsEncoding(t *testing.T) {
+	root := t.TempDir()
+	doc, err := SaveNew(root, "国标", "一二三", "GB18030")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc.Encoding != "GB18030" {
+		t.Fatalf("编码 = %q", doc.Encoding)
+	}
+	if doc.Content != "一二三" {
+		t.Fatalf("内容 = %q", doc.Content)
+	}
+}
+
 func TestMoveAcrossFolders(t *testing.T) {
 	root := t.TempDir()
 	target := filepath.Join(root, "数据", "2026")

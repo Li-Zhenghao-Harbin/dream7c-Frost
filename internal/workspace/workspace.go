@@ -320,6 +320,43 @@ func Create(folder, rawName, content string) (model.Document, error) {
 	return Read(path)
 }
 
+// FolderReady 报告工作目录当前是否可用（存在且是文件夹）。
+func FolderReady(folder string) bool {
+	if strings.TrimSpace(folder) == "" {
+		return false
+	}
+	info, err := os.Stat(folder)
+	return err == nil && info.IsDir()
+}
+
+// ResolveFolderCreate 与 ResolveFolder 同样把目录收敛到工作目录内，
+// 区别是目标子目录不存在时直接建出来：新建与保存都走这条路，不再弹系统对话框。
+func ResolveFolderCreate(root, dir string) (string, error) {
+	base := filepath.Clean(root)
+	if !FolderReady(base) {
+		return "", fmt.Errorf("工作目录不存在: %s", root)
+	}
+	target := strings.TrimSpace(dir)
+	if target == "" {
+		return base, nil
+	}
+	target = filepath.Clean(target)
+	rel, err := filepath.Rel(base, target)
+	if err != nil || rel == ".." || filepath.IsAbs(rel) || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return base, nil
+	}
+	if info, statErr := os.Stat(target); statErr == nil {
+		if info.IsDir() {
+			return target, nil
+		}
+		return base, nil
+	}
+	if err := os.MkdirAll(target, 0o755); err != nil {
+		return base, nil
+	}
+	return target, nil
+}
+
 // ResolveFolder 把前端传来的目录收敛到工作目录内：空值、越界、已消失都回落到工作目录。
 func ResolveFolder(root, dir string) string {
 	base := filepath.Clean(root)
@@ -339,20 +376,38 @@ func ResolveFolder(root, dir string) string {
 	return target
 }
 
+// availableName 在同目录里挑一个没被占用的主名：base、base (2)、base (3)……
+func availableName(folder, base string) string {
+	candidate := base
+	for i := 2; i <= 1000; i++ {
+		if _, err := os.Stat(PathFor(folder, candidate)); os.IsNotExist(err) {
+			break
+		}
+		candidate = fmt.Sprintf("%s (%d)", base, i)
+	}
+	return candidate
+}
+
 // CreateNumbered 新建文件，重名时依次追加「 (2)」「 (3)」。
 func CreateNumbered(folder, rawBase, content string) (model.Document, error) {
 	base, err := SanitizeName(rawBase)
 	if err != nil {
 		return model.Document{}, err
 	}
-	candidate := base
-	for i := 2; i <= 1000; i++ {
-		if _, statErr := os.Stat(PathFor(folder, candidate)); os.IsNotExist(statErr) {
-			break
-		}
-		candidate = fmt.Sprintf("%s (%d)", base, i)
+	return Create(folder, availableName(folder, base), content)
+}
+
+// SaveNew 保存一份还没有路径的文档：目录不存在就建出来，重名自动编号。
+func SaveNew(folder, rawBase, content, codecName string) (model.Document, error) {
+	base, err := SanitizeName(rawBase)
+	if err != nil {
+		return model.Document{}, err
 	}
-	return Create(folder, candidate, content)
+	path := PathFor(folder, availableName(folder, base))
+	if err := textio.WriteText(path, content, codecByName(codecName)); err != nil {
+		return model.Document{}, err
+	}
+	return Read(path)
 }
 
 // Rename 只改主名；目标已存在时失败。

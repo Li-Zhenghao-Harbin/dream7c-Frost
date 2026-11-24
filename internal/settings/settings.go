@@ -66,6 +66,7 @@ func Load() (*Manager, error) {
 
 	m := &Manager{path: path, current: Defaults()}
 	data, err := os.ReadFile(path)
+	firstRun := false
 	switch {
 	case err == nil:
 		var stored storedSettings
@@ -75,7 +76,8 @@ func Load() (*Manager, error) {
 			m.current = stored.apply(m.current)
 		}
 	case os.IsNotExist(err):
-		// 首次运行：写一份默认设置，方便用户直接改。
+		// 首次运行：写一份默认设置，并建出默认工作目录。
+		firstRun = true
 		if err := m.saveLocked(); err != nil {
 			m.warning = "设置文件创建失败：" + err.Error()
 		}
@@ -83,7 +85,13 @@ func Load() (*Manager, error) {
 		m.warning = "设置文件读取失败，已使用默认值"
 	}
 
-	if err := m.ensureFolder(); err != nil {
+	// 只有首次运行才替用户建目录；之后目录没了就留给文件栏提示重新选择，
+	// 不能悄悄建一个空目录把「目录已丢失」盖过去。
+	if firstRun {
+		if err := m.ensureFolder(); err != nil {
+			m.warning = joinWarning(m.warning, err.Error())
+		}
+	} else if err := m.checkFolder(); err != nil {
 		m.warning = joinWarning(m.warning, err.Error())
 	}
 	if m.warning != "" {
@@ -107,13 +115,21 @@ func (m *Manager) Warning() string {
 }
 
 // Save 校验并保存整份设置。
+//
+// 只有工作目录真的换了才校验它是否存在：目录丢了以后用户仍能改主题、字号，
+// 文件栏会自己提示重新选择，不会因为目录不在就整份设置都存不了。
 func (m *Manager) Save(next model.Settings) (model.Settings, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
 	next = sanitize(next)
-	if err := m.ensureFolderFor(next.FolderPath); err != nil {
-		return m.current, err
+	if strings.TrimSpace(next.FolderPath) == "" {
+		return m.current, fmt.Errorf("工作目录不能为空")
+	}
+	if !samePath(next.FolderPath, m.current.FolderPath) {
+		if err := requireFolder(next.FolderPath); err != nil {
+			return m.current, err
+		}
 	}
 	m.current = next
 	if err := m.saveLocked(); err != nil {
@@ -143,6 +159,34 @@ func (m *Manager) saveLocked() error {
 
 func (m *Manager) ensureFolder() error {
 	return m.ensureFolderFor(m.current.FolderPath)
+}
+
+// checkFolder 只检查工作目录是否可用，不替用户创建：目录没了由文件栏提示重新选择。
+func (m *Manager) checkFolder() error {
+	folder := m.current.FolderPath
+	if strings.TrimSpace(folder) == "" {
+		return fmt.Errorf("工作目录不能为空")
+	}
+	if !folderExists(folder) {
+		return fmt.Errorf("工作目录不存在，请在文件夹面板重新选择：%s", folder)
+	}
+	return nil
+}
+
+func requireFolder(folder string) error {
+	if !folderExists(folder) {
+		return fmt.Errorf("文件夹不存在: %s", filepath.Base(folder))
+	}
+	return nil
+}
+
+func folderExists(folder string) bool {
+	info, err := os.Stat(folder)
+	return err == nil && info.IsDir()
+}
+
+func samePath(a, b string) bool {
+	return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
 }
 
 func (m *Manager) ensureFolderFor(folder string) error {

@@ -50,6 +50,10 @@ export function FolderName(arg1) {
   return window['go']['main']['App']['FolderName'](arg1);
 }
 
+export function FolderReady() {
+  return window['go']['main']['App']['FolderReady']();
+}
+
 export function ForceClose() {
   return window['go']['main']['App']['ForceClose']();
 }
@@ -120,6 +124,10 @@ export function SampleData(arg1) {
 
 export function SaveAs(arg1, arg2, arg3) {
   return window['go']['main']['App']['SaveAs'](arg1, arg2, arg3);
+}
+
+export function SaveDocument(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['SaveDocument'](arg1, arg2, arg3, arg4);
 }
 
 export function SaveSettings(arg1) {

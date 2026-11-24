@@ -156,7 +156,11 @@ export const mock = {
       folders: [...state.folders],
       order: state.order,
       warning: '',
+      folderReady: true,
     }
+  },
+  folderReady(): boolean {
+    return true
   },
   setFileOrder(dir: string, names: string[]): void {
     state.order[dir.toLowerCase()] = names
@@ -293,6 +297,10 @@ export const mock = {
     }
     const name = path.replace(/^.*\\/, '').replace(/\.txt$/i, '')
     return addFile(dirOf(path), name, content)
+  },
+  saveDocument(dir: string, name: string, content: string, encoding: string): DocPayload {
+    const payload = addFile(dir || folder, name || '临时文件', content)
+    return { ...payload, content, encoding }
   },
   saveSettings(next: Settings): Settings {
     state.settings = { ...next }

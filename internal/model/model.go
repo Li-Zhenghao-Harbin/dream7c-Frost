@@ -46,6 +46,8 @@ type Bootstrap struct {
 	Folders  []string            `json:"folders"`
 	Order    map[string][]string `json:"order"`
 	Warning  string              `json:"warning"`
+	// FolderReady 表示工作目录当前存在且可读；false 时文件栏提示重新选择。
+	FolderReady bool `json:"folderReady"`
 }
 
 // TextStats 是编辑区状态栏用的统计。
