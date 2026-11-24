@@ -146,6 +146,10 @@ export function SetFileOrder(arg1, arg2) {
   return window['go']['main']['App']['SetFileOrder'](arg1, arg2);
 }
 
+export function SetWindowTheme(arg1) {
+  return window['go']['main']['App']['SetWindowTheme'](arg1);
+}
+
 export function TransformData(arg1) {
   return window['go']['main']['App']['TransformData'](arg1);
 }

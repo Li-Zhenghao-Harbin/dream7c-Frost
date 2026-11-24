@@ -75,6 +75,8 @@ export function SetDirty(arg1:boolean):Promise<void>;
 
 export function SetFileOrder(arg1:string,arg2:Array<string>):Promise<void>;
 
+export function SetWindowTheme(arg1:string):Promise<void>;
+
 export function TransformData(arg1:main.TransformRequest):Promise<model.ComputeResult>;
 
 export function WriteFile(arg1:string,arg2:string,arg3:string):Promise<model.Document>;

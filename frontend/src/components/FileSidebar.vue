@@ -502,23 +502,30 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
 
 <template>
   <aside class="sidebar" :style="{ width: `${ui.sidebarWidth}px` }">
-    <div class="search">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <circle cx="11" cy="11" r="6.4" />
-        <path d="M16 16l4.6 4.6" stroke-linecap="round" />
-      </svg>
-      <input
-        id="file-search"
-        v-model="query"
-        class="search-input"
-        placeholder="搜索"
-        spellcheck="false"
-        :disabled="workspace.folderMissing"
-        @keydown.down.prevent="move(1)"
-        @keydown.up.prevent="move(-1)"
-        @keydown.enter.prevent="activateFocused()"
-        @keydown.esc="query = ''"
-      />
+    <div class="search-bar">
+      <div class="search">
+        <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="6.5" />
+          <path d="M16 16l4 4" stroke-linecap="round" />
+        </svg>
+        <input
+          id="file-search"
+          v-model="query"
+          class="search-input"
+          placeholder="搜索"
+          spellcheck="false"
+          :disabled="workspace.folderMissing"
+          @keydown.down.prevent="move(1)"
+          @keydown.up.prevent="move(-1)"
+          @keydown.enter.prevent="activateFocused()"
+          @keydown.esc="query = ''"
+        />
+        <button v-if="query" class="search-clear" type="button" aria-label="清空搜索" @click="query = ''">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+            <path d="M18 6L6 18M6 6l12 12" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
       <button
         class="fr-icon-btn tiny"
         type="button"
@@ -543,14 +550,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
       @drop="onListDrop"
     >
       <div v-if="workspace.folderMissing" class="missing">
-        <svg class="missing-glyph" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-          <path d="M3.5 7.4a1.6 1.6 0 0 1 1.6-1.6h3.6l1.7 2h8.5a1.6 1.6 0 0 1 1.6 1.6v7.8a1.6 1.6 0 0 1-1.6 1.6H5.1a1.6 1.6 0 0 1-1.6-1.6z" />
-          <path d="M9.6 12.3l4.8 4.8M14.4 12.3l-4.8 4.8" stroke-linecap="round" />
-        </svg>
         <p class="missing-title">工作目录不存在</p>
-        <p class="missing-path" :title="workspace.settings.folderPath">
-          {{ workspace.settings.folderPath || '尚未选择目录' }}
-        </p>
         <button class="fr-btn primary" type="button" @click="chooseFolder()">选择文件夹</button>
       </div>
 
@@ -673,34 +673,74 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
   flex: 0 0 auto;
 }
 
-.search {
+.search-bar {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 10px 10px 8px 12px;
+  padding: 10px 12px 8px;
+}
+
+.search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+}
+
+.search-icon {
+  position: absolute;
+  left: 9px;
   color: var(--fr-faint);
+  pointer-events: none;
 }
 
 .search-input {
-  flex: 1;
-  min-width: 0;
-  height: 28px;
-  padding: 0 4px;
-  border: 0;
-  border-bottom: 1px solid var(--fr-border);
-  background: transparent;
+  width: 100%;
+  height: 32px;
+  padding: 0 30px;
+  border: 1px solid var(--fr-border);
+  border-radius: var(--fr-radius-sm);
+  /* 输入框用面板白，在浅灰外壳上才看得出是个可点的框 */
+  background: var(--fr-surface);
   color: var(--fr-text);
-  font-size: 13px;
+  font-size: 12.5px;
   outline: none;
+  transition: border-color .15s, box-shadow .15s, background .15s;
 }
 
 .search-input:focus {
-  border-bottom-color: var(--fr-primary);
+  border-color: var(--fr-primary);
+  box-shadow: 0 0 0 3px var(--fr-primary-ring);
 }
 
 .search-input:disabled {
   color: var(--fr-faint);
   cursor: not-allowed;
+}
+
+.search-input::placeholder {
+  color: var(--fr-faint);
+}
+
+.search-clear {
+  position: absolute;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--fr-faint);
+  cursor: pointer;
+}
+
+.search-clear:hover {
+  background: var(--fr-surface-alt);
+  color: var(--fr-text);
 }
 
 .tiny {
@@ -848,21 +888,14 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
   text-align: center;
 }
 
-/* 工作目录被删掉或盘不在：面板里直接换一个，不用先去设置 */
+/* 工作目录被删掉或盘不在：只留一行提示与重新选择的入口，不加卡片外框 */
 .missing {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 7px;
+  gap: 10px;
   margin-top: 26px;
-  padding: 20px 14px;
-  border: 1px dashed var(--fr-border-strong);
-  border-radius: 10px;
   text-align: center;
-}
-
-.missing-glyph {
-  color: var(--fr-faint);
 }
 
 .missing-title {
@@ -870,16 +903,6 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
   color: var(--fr-text);
   font-size: 13px;
   font-weight: 600;
-}
-
-.missing-path {
-  max-width: 100%;
-  margin: 0 0 4px;
-  overflow: hidden;
-  color: var(--fr-faint);
-  font-size: 11.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .root-hint {

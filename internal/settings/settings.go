@@ -278,6 +278,11 @@ func sanitize(s model.Settings) model.Settings {
 		s.GenerateSeparator = " "
 	}
 	s.FolderPath = strings.TrimSpace(s.FolderPath)
+	// 手改过或用别的方式迁移过来的设置可能是正斜杠；统一成原生分隔符，
+	// 否则前端按路径前缀折文件树时会一份都匹配不上，面板显示成空目录。
+	if s.FolderPath != "" {
+		s.FolderPath = filepath.Clean(s.FolderPath)
+	}
 	return s
 }
 

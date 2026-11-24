@@ -43,6 +43,11 @@ export const api = {
     return isDesktop ? invoke(() => bind.FolderReady()) : pick(mock.folderReady())
   },
 
+  /** 原生标题栏与窗口底色跟随界面主题；浏览器预览没有原生窗口，静默跳过。 */
+  setWindowTheme(theme: 'light' | 'dark'): Promise<void> {
+    return isDesktop ? invoke(() => bind.SetWindowTheme(theme)) : pick(undefined)
+  },
+
   listFiles(): Promise<FileEntry[]> {
     return isDesktop ? invoke(() => bind.ListFiles()) : pick(mock.listFiles() as FileEntry[])
   },

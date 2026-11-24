@@ -2,6 +2,7 @@
 // 界面颜色全在 theme.css 的变量里，这里只管「切哪一套」和编辑器默认配色。
 
 import type { Settings, ThemeName } from '../types'
+import { api } from '../api'
 
 export interface ThemePreset {
   label: string
@@ -33,6 +34,8 @@ export function applyTheme(theme: ThemeName): void {
   } catch {
     /* 隐私模式写不了本地存储，忽略即可 */
   }
+  // 原生窗口（标题栏、缩放露出的边框）跟着换色，浏览器预览里没有后端，静默忽略。
+  void api.setWindowTheme(theme).catch(() => undefined)
 }
 
 /** 启动时先用上次的主题，免得暗色用户看到一帧白屏。 */

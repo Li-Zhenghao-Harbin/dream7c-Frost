@@ -58,12 +58,35 @@ func (a *App) startup(ctx context.Context) {
 
 func (a *App) domReady(ctx context.Context) {
 	a.ctx = ctx
+	// 显示前先把原生标题栏与窗口底色定下来，暗黑用户看不到白色边框。
+	if a.cfg != nil {
+		applyNativeTheme(ctx, a.cfg.Get().Theme)
+	}
 	// 先显示再最大化：窗口隐藏时调最大化会被随后的 Show 覆盖回普通尺寸。
 	wailsruntime.WindowShow(ctx)
 	wailsruntime.WindowMaximise(ctx)
 }
 
 func (a *App) shutdown(_ context.Context) {}
+
+// SetWindowTheme 让原生标题栏与窗口底色跟着界面主题走：
+// 暗黑模式下整扇窗口（含标题栏、缩放时露出的边框）都是深色。
+func (a *App) SetWindowTheme(theme string) {
+	if a.ctx == nil {
+		return
+	}
+	applyNativeTheme(a.ctx, theme)
+}
+
+func applyNativeTheme(ctx context.Context, theme string) {
+	if theme == settings.ThemeDark {
+		wailsruntime.WindowSetDarkTheme(ctx)
+		wailsruntime.WindowSetBackgroundColour(ctx, 0x14, 0x15, 0x1a, 255)
+		return
+	}
+	wailsruntime.WindowSetLightTheme(ctx)
+	wailsruntime.WindowSetBackgroundColour(ctx, 0xfa, 0xfa, 0xfd, 255)
+}
 
 // GetBootstrap 一次性返回启动上下文：版本、设置、字体、当前目录文件。
 func (a *App) GetBootstrap() model.Bootstrap {
@@ -266,12 +289,33 @@ func (a *App) DuplicateFile(path string) (model.Document, error) {
 func (a *App) ChooseFolder() (string, error) {
 	path, err := wailsruntime.OpenDirectoryDialog(a.ctx, wailsruntime.OpenDialogOptions{
 		Title:            "选择工作目录",
-		DefaultDirectory: a.settings().FolderPath,
+		DefaultDirectory: dialogStartFolder(a.settings().FolderPath),
 	})
 	if err != nil || path == "" {
 		return "", err
 	}
 	return path, nil
+}
+
+// dialogStartFolder 给目录选择框一个真实存在的起点。
+//
+// Windows 的 IFileDialog 在 SetFolder 收到不存在的路径时会直接失败，
+// 对话框根本弹不出来；工作目录被删掉后正好会踩到，于是「选择文件夹」看起来
+// 只会反复报错。这里沿父级往上找第一个还在的目录，都没有就落到用户主目录。
+func dialogStartFolder(folder string) string {
+	for candidate := strings.TrimSpace(folder); candidate != ""; candidate = filepath.Dir(candidate) {
+		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
+			return candidate
+		}
+		parent := filepath.Dir(candidate)
+		if parent == candidate {
+			break
+		}
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		return home
+	}
+	return ""
 }
 
 // ChooseSavePath 另存为：只返回目标路径，写盘仍走 WriteFile。

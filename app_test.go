@@ -102,3 +102,32 @@ func TestWriteFileRecreatesDeletedFolder(t *testing.T) {
 		t.Fatalf("文件没有落盘: %v", err)
 	}
 }
+
+// 目录选择框的起点必须是真实存在的目录，否则 Windows 侧 SetFolder 会失败、
+// 对话框弹不出来，用户点「选择文件夹」只会看到报错。
+func TestDialogStartFolderFallsBackToExisting(t *testing.T) {
+	a, work := newTestApp(t)
+	if got := dialogStartFolder(a.settings().FolderPath); got != work {
+		t.Fatalf("工作目录存在时应直接用它，得到 %q", got)
+	}
+
+	gone := filepath.Join(work, "已删除", "更深一层")
+	if got := dialogStartFolder(gone); got != work {
+		t.Fatalf("应回退到最近的已存在父目录 %q，得到 %q", work, got)
+	}
+
+	removed := filepath.Join(work, "整目录没了")
+	if err := os.MkdirAll(removed, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(removed); err != nil {
+		t.Fatal(err)
+	}
+	got := dialogStartFolder(filepath.Join(removed, "a", "b"))
+	if got == "" {
+		t.Fatal("找不到任何已存在目录时应回到用户主目录，不能返回空")
+	}
+	if info, err := os.Stat(got); err != nil || !info.IsDir() {
+		t.Fatalf("回退结果必须是已存在的目录: %q", got)
+	}
+}

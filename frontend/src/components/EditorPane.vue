@@ -180,6 +180,7 @@ onBeforeUnmount(() => {
       <div class="empty-actions">
         <button class="fr-btn" type="button" @click.stop="workspace.createNewFile(pane)">新建</button>
         <button class="fr-btn" type="button" @click.stop="workspace.openExternal(pane)">打开</button>
+        <button class="fr-btn" type="button" @click.stop="workspace.chooseFolder()">选择文件夹</button>
       </div>
     </div>
 

@@ -192,3 +192,24 @@ func TestThemeDarkRoundTrip(t *testing.T) {
 		t.Fatalf("显式暗黑主题未生效: %q", m.Get().Theme)
 	}
 }
+
+// 手改过的设置常是正斜杠；不归一化的话前端按前缀折树会一份文件都匹配不上。
+func TestFolderPathUsesNativeSeparators(t *testing.T) {
+	isolate(t)
+	m, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := m.Get()
+	next.FolderPath = strings.ReplaceAll(next.FolderPath, `\`, `/`)
+	if !strings.Contains(next.FolderPath, "/") {
+		t.Skip("当前平台没有反斜杠路径")
+	}
+	saved, err := m.Save(next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(saved.FolderPath, "/") {
+		t.Fatalf("路径分隔符未归一化: %q", saved.FolderPath)
+	}
+}
