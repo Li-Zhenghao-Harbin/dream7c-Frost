@@ -240,9 +240,6 @@ func apply(cmd Command, values []decimal.Decimal, display compute.Display) (appl
 		if err != nil {
 			return applied{}, err
 		}
-		if modes == nil {
-			return applied{kind: "text", text: "没有众数"}, nil
-		}
 		return applied{kind: "list", list: modes}, nil
 	case "range":
 		return number(compute.Range(values))

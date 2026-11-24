@@ -96,7 +96,7 @@ func Median(v []decimal.Decimal) (decimal.Decimal, error) {
 }
 
 // Mode 众数：返回所有出现次数最多的值，以及该次数。
-// 全部只出现一次时返回 (nil, 1)，由上层提示「没有众数」。
+// 全部只出现一次时每个值都是众数，原样返回全部值，次数为 1。
 func Mode(v []decimal.Decimal) ([]decimal.Decimal, int, error) {
 	if err := requireData(v); err != nil {
 		return nil, 0, err
@@ -119,10 +119,6 @@ func Mode(v []decimal.Decimal) ([]decimal.Decimal, int, error) {
 			best = n
 		}
 	}
-	if best <= 1 {
-		return nil, 1, nil
-	}
-
 	out := make([]decimal.Decimal, 0, 4)
 	for _, d := range order {
 		if counts[d.String()] == best {

@@ -412,7 +412,6 @@ export const mock = {
         const counts = new Map<number, number>()
         v.forEach(x => counts.set(x, (counts.get(x) ?? 0) + 1))
         const best = Math.max(...counts.values())
-        if (best <= 1) return ok('众数', '每个值都只出现 1 次', 'text')
         const modes = [...counts.entries()].filter(([, n]) => n === best).map(([x]) => x)
         return ok('众数', `${modes.map(fmt).join(' ')}\n（出现次数：${best}）`, 'list')
       }

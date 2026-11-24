@@ -56,9 +56,9 @@ func TestMode(t *testing.T) {
 	if count != 2 || len(modes) != 2 {
 		t.Fatalf("modes=%v count=%d", modes, count)
 	}
-	none, count, err := Mode(decs("1", "2"))
-	if err != nil || none != nil || count != 1 {
-		t.Fatalf("无众数时应返回 nil,1: %v %d %v", none, count, err)
+	every, count, err := Mode(decs("1", "2"))
+	if err != nil || len(every) != 2 || every[0].String() != "1" || every[1].String() != "2" || count != 1 {
+		t.Fatalf("全部只出现一次时每个值都是众数: %v %d %v", every, count, err)
 	}
 }
 

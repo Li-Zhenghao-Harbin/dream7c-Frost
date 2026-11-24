@@ -11,7 +11,7 @@ const output = computed(() => workspace.output)
 
 <template>
   <section class="output" :style="{ height: `${ui.outputHeight}px` }">
-    <div class="head">
+    <div class="head bar-head">
       <span class="title">输出</span>
       <span class="spacer" />
       <button class="fr-btn ghost small" type="button" :disabled="!output.text" @click="workspace.copyOutput()">复制</button>
@@ -42,14 +42,8 @@ const output = computed(() => workspace.output)
 }
 
 .head {
-  display: flex;
-  align-items: center;
   gap: 4px;
   height: 34px;
-  padding: 0 8px 0 10px;
-  border-bottom: 1px solid var(--fr-border);
-  background: var(--fr-surface-alt);
-  flex: 0 0 auto;
 }
 
 .title {
