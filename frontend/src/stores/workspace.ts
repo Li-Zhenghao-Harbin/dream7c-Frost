@@ -381,6 +381,43 @@ export const useWorkspace = defineStore('workspace', () => {
     await closeDoc(index, active.value)
   }
 
+  /**
+   * 一次关闭多条标签（关闭左侧 / 右侧 / 其他 / 所有）。
+   * 未保存的只提示一次；随后从后往前收，下标不会因为移除而挪位。
+   * 收掉一组最后一条会触发合并，剩下的标签可能被挪到另一组，所以每条重新找它现在所在的组。
+   */
+  async function closeDocs(indices: number[], pane?: number): Promise<void> {
+    const group = pane === 1 ? 1 : pane === 0 ? 0 : active.value
+    const tabs = paneTabs.value[group]
+    const targets = [...new Set(indices)].filter(index => tabs.includes(index)).sort((a, b) => b - a)
+    if (!targets.length) return
+    const other = paneTabs.value[group === 0 ? 1 : 0]
+    const dirty = targets.filter(index => docs.value[index]?.dirty && !other.includes(index))
+    if (dirty.length) {
+      const ok = await askConfirm({
+        title: dirty.length === 1 ? '关闭文档？' : `关闭 ${dirty.length} 个文档？`,
+        message:
+          dirty.length === 1
+            ? `${docFileName(docs.value[dirty[0]])} 有未保存的更改，关闭后会丢失。`
+            : `其中 ${dirty.length} 个文档有未保存的更改，关闭后会丢失。`,
+        confirmText: '关闭',
+        danger: true,
+      })
+      if (!ok) return
+    }
+    for (const index of targets) {
+      const where = paneTabs.value[group].includes(index)
+        ? group
+        : paneTabs.value[0].includes(index)
+          ? 0
+          : paneTabs.value[1].includes(index)
+            ? 1
+            : -1
+      if (where < 0) continue
+      await closeDoc(index, where, true)
+    }
+  }
+
   async function bootstrap(): Promise<void> {
     try {
       const boot = await api.getBootstrap()
@@ -1368,6 +1405,7 @@ export const useWorkspace = defineStore('workspace', () => {
     createNewFile,
     createFolder,
     closeDoc,
+    closeDocs,
     closeActiveDoc,
     activateDoc,
     cycleDoc,

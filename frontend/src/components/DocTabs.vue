@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { docFileName, useWorkspace } from '../stores/workspace'
 
@@ -9,6 +9,8 @@ const workspace = useWorkspace()
 const scroller = ref<HTMLElement | null>(null)
 /** 落点：插到第几个标签之前，等于长度表示追加到末尾。 */
 const dropAt = ref<number | null>(null)
+/** 右键菜单：位置用于把菜单限制在窗口内，index/position 指向被点的标签。 */
+const menu = ref<{ index: number; position: number; x: number; y: number } | null>(null)
 
 const list = computed(() =>
   workspace.paneTabs[props.pane].flatMap((index, position) => {
@@ -32,6 +34,48 @@ function close(index: number, event: MouseEvent): void {
   event.preventDefault()
   event.stopPropagation()
   void workspace.closeDoc(index, props.pane)
+}
+
+// ------------------------------------------------------------ 右键菜单
+
+function openMenu(event: MouseEvent, item: { index: number; position: number }): void {
+  event.preventDefault()
+  event.stopPropagation()
+  menu.value = {
+    index: item.index,
+    position: item.position,
+    x: Math.min(event.clientX, window.innerWidth - 182),
+    y: Math.min(event.clientY, window.innerHeight - 200),
+  }
+}
+
+function closeMenu(): void {
+  menu.value = null
+}
+
+/** 菜单命令对应的标签池下标；空数组表示这条命令没有可关的标签（按钮置灰）。 */
+function targets(kind: 'current' | 'left' | 'right' | 'others' | 'all'): number[] {
+  const at = menu.value
+  if (!at) return []
+  switch (kind) {
+    case 'current':
+      return [at.index]
+    case 'left':
+      return list.value.filter(item => item.position < at.position).map(item => item.index)
+    case 'right':
+      return list.value.filter(item => item.position > at.position).map(item => item.index)
+    case 'others':
+      return list.value.filter(item => item.index !== at.index).map(item => item.index)
+    case 'all':
+      return list.value.map(item => item.index)
+  }
+}
+
+function runClose(kind: 'current' | 'left' | 'right' | 'others' | 'all'): void {
+  const picked = targets(kind)
+  closeMenu()
+  if (!picked.length) return
+  void workspace.closeDocs(picked, props.pane)
 }
 
 function wheel(event: WheelEvent): void {
@@ -104,6 +148,19 @@ watch(
     el.querySelector<HTMLElement>('.tab.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   },
 )
+
+function onGlobalKey(event: KeyboardEvent): void {
+  if (event.key === 'Escape') closeMenu()
+}
+
+onMounted(() => {
+  document.addEventListener('mousedown', closeMenu)
+  document.addEventListener('keydown', onGlobalKey)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('mousedown', closeMenu)
+  document.removeEventListener('keydown', onGlobalKey)
+})
 </script>
 
 <template>
@@ -125,6 +182,7 @@ watch(
         @click="pick(item.index)"
         @mousedown.middle.prevent="close(item.index, $event)"
         @auxclick.middle.prevent="close(item.index, $event)"
+        @contextmenu="openMenu($event, item)"
         @dragstart="onDragStart($event, item.index)"
         @dragend="onDragEnd"
       >
@@ -137,6 +195,18 @@ watch(
         </span>
       </button>
     </div>
+
+    <Teleport to="body">
+      <div v-if="menu" class="ctx" :style="{ left: `${menu.x}px`, top: `${menu.y}px` }" @mousedown.stop @contextmenu.prevent>
+        <button type="button" @click="runClose('current')">关闭</button>
+        <span class="ctx-sep" />
+        <button type="button" :disabled="!targets('left').length" @click="runClose('left')">关闭左侧全部</button>
+        <button type="button" :disabled="!targets('right').length" @click="runClose('right')">关闭右侧全部</button>
+        <button type="button" :disabled="!targets('others').length" @click="runClose('others')">关闭其他</button>
+        <span class="ctx-sep" />
+        <button type="button" @click="runClose('all')">关闭所有</button>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -246,5 +316,47 @@ watch(
 .close:hover {
   background: var(--fr-primary-soft);
   color: var(--fr-primary-dark);
+}
+
+.ctx {
+  position: fixed;
+  z-index: 60;
+  width: 174px;
+  padding: 5px;
+  border: 1px solid var(--fr-border);
+  border-radius: 10px;
+  background: var(--fr-surface);
+  box-shadow: var(--fr-shadow-lg);
+}
+
+.ctx button {
+  display: block;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--fr-text);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ctx button:hover:not(:disabled) {
+  background: var(--fr-primary-soft);
+  color: var(--fr-primary-dark);
+}
+
+.ctx button:disabled {
+  color: var(--fr-faint);
+  cursor: default;
+}
+
+.ctx-sep {
+  display: block;
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--fr-border);
 }
 </style>

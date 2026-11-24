@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { buildFileTree, dirKey, dirPathKey, flattenTree, searchRows, type TreeRow } from '../fileTree'
 import { useUi } from '../stores/ui'
@@ -34,6 +34,7 @@ const currentPath = computed(() => workspace.activeDoc.path)
 /**
  * 切换文本框 / 标签后，文件栏的焦点与选中跟着当前文档走。
  * 否则上一份文件还留着 picked + sel，两个行同时像被选中，但删除只按一批算。
+ * 文件藏在折叠的目录里时，这里把整条路径展开并滚到那一行，否则面板上看不出当前文档在哪。
  */
 watch(currentPath, path => {
   if (!path) {
@@ -41,11 +42,14 @@ watch(currentPath, path => {
     return
   }
   focused.value = path
-  if (ui.selection.includes(path)) return
-  const hit = workspace.files.find(file => file.path === path)
-  if (!hit) return // 外部文件不在文件栏里，别清掉面板上的选择
-  ui.selection = [path]
-  ui.selected = hit
+  if (!ui.selection.includes(path)) {
+    const hit = workspace.files.find(file => file.path === path)
+    if (hit) {
+      ui.selection = [path]
+      ui.selected = hit
+    } // 外部文件不在文件栏里，别清掉面板上的选择
+  }
+  void revealRow(path)
 })
 
 /** 未保存的文档路径，用来在文件行右侧点一个和标签一致的橙点。 */
@@ -158,11 +162,11 @@ function openMenu(event: MouseEvent, entry: FileEntry): void {
   }
   ui.selectedDir = dirOf(entry.path)
   focused.value = entry.path
-  menu.value = { kind: 'file', entry, ...menuPos(event, 330) }
+  menu.value = { kind: 'file', entry, ...menuPos(event, 360) }
 }
 
 function openDirMenu(event: MouseEvent, dir: string, root = false): void {
-  menu.value = { kind: 'dir', dir, root, ...menuPos(event, root ? 92 : 306) }
+  menu.value = { kind: 'dir', dir, root, ...menuPos(event, root ? 130 : 340) }
 }
 
 /** 行上的右键：文件行给文件菜单，文件夹行给目录菜单。 */
@@ -209,6 +213,23 @@ function expandTo(dir: string): void {
     next.add(path)
   }
   collapsed.value = next
+}
+
+/** 当前文档如果藏在折叠目录里，把整条路径展开并滚到那一行。 */
+async function revealRow(path: string): Promise<void> {
+  if (query.value.trim()) return // 搜索结果本来就是平铺的，不需要展开
+  const dir = dirOf(path)
+  if (dir) expandTo(dir)
+  await nextTick()
+  listEl.value
+    ?.querySelector<HTMLElement>(`[data-path="${CSS.escape(path)}"]`)
+    ?.scrollIntoView({ block: 'nearest' })
+}
+
+/** 面板上的刷新：重新读一遍工作目录，外部新建 / 删除的文件立刻反映出来。 */
+async function refresh(): Promise<void> {
+  closeMenu()
+  await workspace.refreshFiles()
 }
 
 /** 新建文件前把目标目录展开。 */
@@ -529,6 +550,18 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
       <button
         class="fr-icon-btn tiny"
         type="button"
+        :title="workspace.folderMissing ? '工作目录不存在' : '刷新'"
+        :disabled="workspace.folderMissing"
+        @click="refresh()"
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+          <path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1" stroke-linecap="round" />
+          <path d="M20.5 3.6v5h-5" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </button>
+      <button
+        class="fr-icon-btn tiny"
+        type="button"
         :title="workspace.folderMissing ? '工作目录不存在' : '新建文件'"
         :disabled="workspace.folderMissing"
         @click="createHere()"
@@ -641,19 +674,23 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeMenu))
           <button type="button" @click="act('rename')">重命名</button>
           <button type="button" @click="act('duplicate')">复制副本</button>
           <button type="button" @click="act('path')">复制路径</button>
-          <button type="button" @click="act('reveal')">定位</button>
+          <button type="button" @click="act('reveal')">在文件夹中打开</button>
+          <span class="ctx-sep" />
+          <button type="button" @click="refresh()">刷新</button>
           <span class="ctx-sep" />
           <button class="danger" type="button" @click="act('delete')">删除</button>
         </template>
         <template v-else>
           <button type="button" @click="newFileHere(menu.dir)">新建文件</button>
           <button type="button" @click="newFolderHere(menu.dir)">新建文件夹</button>
+          <span class="ctx-sep" />
+          <button type="button" @click="refresh()">刷新</button>
           <template v-if="!menu.root">
             <span class="ctx-sep" />
             <button type="button" @click="renameFolderHere(menu.dir)">重命名</button>
             <button type="button" @click="duplicateFolderHere(menu.dir)">复制副本</button>
             <button type="button" @click="copyFolderPathHere(menu.dir)">复制路径</button>
-            <button type="button" @click="revealFolderHere(menu.dir)">定位</button>
+            <button type="button" @click="revealFolderHere(menu.dir)">在文件夹中打开</button>
             <span class="ctx-sep" />
             <button class="danger" type="button" @click="deleteFolderHere(menu.dir)">删除</button>
           </template>
