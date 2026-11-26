@@ -206,9 +206,9 @@ function joinTerms(terms: string[]): string {
   return out || '0'
 }
 
-function shifted(a: number): string {
-  if (a === 0) return 'x'
-  return a > 0 ? `x + ${fmt(a)}` : `x - ${fmt(-a)}`
+function shifted(a: number, xs = 'x'): string {
+  if (a === 0) return xs
+  return a > 0 ? `${xs} + ${fmt(a)}` : `${xs} - ${fmt(-a)}`
 }
 
 const SUB = ['₀', '₁', '₂', '₃', '₄', '₅', '₆', '₇', '₈', '₉']
@@ -250,11 +250,11 @@ function innerText(key: FuncKey, p: Record<string, number>, xs: string): string 
     case 'tan':
       return joinTerms([term(p.A, `tan(${phaseText(p.w, xs, p.p)})`), term(p.m, '')])
     case 'exp':
-      return joinTerms([term(1, `${fmt(p.a)}^${xs === 'x' ? 'x' : '|x|'}`), term(p.m, '')])
+      return joinTerms([term(1, `${fmt(p.a)}^${xs}`), term(p.m, '')])
     case 'log':
       return joinTerms([`log${baseText(p.a)}(${xs})`, term(p.m, '')])
     default:
-      return joinTerms([term(p.k, p.a === 0 ? `/${xs}` : `/(${shifted(p.a)})`), term(p.m, '')])
+      return joinTerms([term(p.k, p.a === 0 ? `/${xs}` : `/(${shifted(p.a, xs)})`), term(p.m, '')])
   }
 }
 
@@ -383,10 +383,10 @@ export function describeFunction(model: FuncModel): FuncRow[] {
       })
       const delta = p.b * p.b - 4 * p.a * p.c
       rows.push({ label: '判别式', value: `Δ = ${fmt(delta)}` })
-      if (delta > 0) {
+      if (delta > 1e-9) {
         const root = Math.sqrt(delta)
         rows.push({ label: '零点', value: `x₁ = ${fmt((-p.b - root) / (2 * p.a))}，x₂ = ${fmt((-p.b + root) / (2 * p.a))}` })
-      } else if (delta === 0) {
+      } else if (Math.abs(delta) <= 1e-9) {
         rows.push({ label: '零点', value: `x = ${fmt(vertexX)}（重根）` })
       } else {
         rows.push({ label: '零点', value: '无实数零点' })
@@ -422,9 +422,12 @@ export function describeFunction(model: FuncModel): FuncRow[] {
         const high = (base + Math.PI - p.p) / p.w
         // 单调区间长度 π/ω，但 sin/cos 的同类区间每 2π/ω 重复一次。
         const repeat = (model.key === 'tan' ? Math.PI : 2 * Math.PI) / Math.abs(p.w)
+        // tan 在两端没有定义，区间只能开；sin / cos 的端点有意义，用闭区间。
+        const open = model.key === 'tan'
+        const lowText = `${open ? '(' : '['}${fmt(Math.min(low, high))}, ${fmt(Math.max(low, high))}${open ? ')' : ']'}`
         rows.push({
           label: p.A * p.w > 0 ? '单调递增区间' : '单调递减区间',
-          value: `[${fmt(Math.min(low, high))}, ${fmt(Math.max(low, high))}] + ${fmt(repeat)}k`,
+          value: `${lowText} + ${fmt(repeat)}k`,
         })
       }
       break
@@ -469,7 +472,11 @@ function domainText(model: FuncModel): string {
   const p = normalized(model.key, model.params)
   if (model.abs === 2) {
     if (model.key === 'log') return 'x ≠ 0'
-    if (model.key === 'inverse' && p.a < 0) return `|x| ≠ ${fmt(-p.a)}`
+    if (model.key === 'inverse') {
+      if (p.a < 0) return `|x| ≠ ${fmt(-p.a)}`
+      // a = 0 时 f(|x|) = k/|x|，x = 0 仍然没有定义。
+      if (p.a === 0) return 'x ≠ 0'
+    }
     return 'R'
   }
   if (model.key === 'log') return 'x > 0'
@@ -497,6 +504,8 @@ function rangeOf(model: FuncModel): string {
       case 'exp':
         return p.m >= 0 ? `(${fmt(p.m)}, +∞)` : '[0, +∞)'
       case 'inverse':
+        // M ≠ 0 时总有一支跨过 y = 0，取绝对值后覆盖整个 [0, +∞)；
+        // M = 0 时 f 永远取不到 0，|f| 的值域是 (0, +∞)。
         return p.m === 0 ? '(0, +∞)' : '[0, +∞)'
       default:
         return '[0, +∞)'
@@ -514,9 +523,19 @@ function rangeOf(model: FuncModel): string {
     return p.a > 1 ? `[${fmt(1 + p.m)}, +∞)` : `(${fmt(p.m)}, ${fmt(1 + p.m)}]`
   }
   if (model.key === 'inverse') {
-    if (p.a <= 0) return 'R'
-    const edge = p.m + p.k / p.a
-    return p.k > 0 ? `(${fmt(p.m)}, ${fmt(edge)})` : `(${fmt(edge)}, ${fmt(p.m)})`
+    // 只保留 x ≥ 0 的一半：t = |x| + a 的取值是 [a, +∞)，再按 k 的符号求值域。
+    const mid = p.m
+    if (p.a > 0) {
+      const edge = mid + p.k / p.a
+      return p.k > 0 ? `(${fmt(mid)}, ${fmt(edge)}]` : `[${fmt(edge)}, ${fmt(mid)})`
+    }
+    if (p.a === 0) {
+      return p.k > 0 ? `(${fmt(mid)}, +∞)` : `(-∞, ${fmt(mid)})`
+    }
+    const edge = mid + p.k / p.a
+    return p.k > 0
+      ? `(-∞, ${fmt(edge)}] ∪ (${fmt(mid)}, +∞)`
+      : `[${fmt(edge)}, +∞) ∪ (-∞, ${fmt(mid)})`
   }
   return 'R'
 }

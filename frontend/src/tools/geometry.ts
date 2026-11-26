@@ -43,11 +43,53 @@ export type FigureFamily =
   | 'coneFrustum'
   | 'sphere'
 
+export type FigureGroup = 'plane' | 'solid'
+
 export interface GeoShape {
   key: string
   label: string
   family: FigureFamily
+  /** 下拉里的分组：平面图形 / 立体图形。 */
+  group: FigureGroup
+  /** 所属的父图形：下拉里缩进到父项下面，表示这是它的特殊情况。 */
+  parent?: string
   methods: GeoMethod[]
+}
+
+/** 图形下拉的一行：depth = 0 是父项，1 是缩进的特殊情形。 */
+export interface ShapeEntry {
+  shape: GeoShape
+  depth: number
+}
+
+export interface ShapeGroup {
+  key: FigureGroup
+  label: string
+  entries: ShapeEntry[]
+}
+
+/** 下拉里的分组与缩进层级：子项一律紧跟父项，不受 SHAPES 声明顺序影响。 */
+export function shapeGroups(): ShapeGroup[] {
+  const groups: ShapeGroup[] = [
+    { key: 'plane', label: '平面图形', entries: [] },
+    { key: 'solid', label: '立体图形', entries: [] },
+  ]
+  const placed = new Set<string>()
+  const push = (shape: GeoShape, depth: number): void => {
+    ;(shape.group === 'solid' ? groups[1] : groups[0]).entries.push({ shape, depth })
+    placed.add(shape.key)
+  }
+  for (const shape of SHAPES) {
+    if (shape.parent) continue
+    push(shape, 0)
+    for (const child of SHAPES) {
+      if (child.parent === shape.key && !placed.has(child.key)) push(child, 1)
+    }
+  }
+  for (const shape of SHAPES) {
+    if (!placed.has(shape.key)) push(shape, 0)
+  }
+  return groups
 }
 
 export interface GeoRow {
@@ -86,6 +128,7 @@ export const SHAPES: GeoShape[] = [
     key: 'triangle',
     label: '三角形',
     family: 'triangle',
+    group: 'plane',
     methods: [
       {
         key: 'sss',
@@ -108,6 +151,8 @@ export const SHAPES: GeoShape[] = [
     key: 'right',
     label: '直角三角形',
     family: 'rightTriangle',
+    group: 'plane',
+    parent: 'triangle',
     methods: [
       {
         key: 'legs',
@@ -125,6 +170,8 @@ export const SHAPES: GeoShape[] = [
     key: 'equilateral',
     label: '等边三角形',
     family: 'equilateral',
+    group: 'plane',
+    parent: 'triangle',
     methods: [
       {
         key: 'side',
@@ -147,6 +194,7 @@ export const SHAPES: GeoShape[] = [
     key: 'rectangle',
     label: '矩形',
     family: 'rectangle',
+    group: 'plane',
     methods: [
       {
         key: 'ab',
@@ -164,6 +212,7 @@ export const SHAPES: GeoShape[] = [
     key: 'rhombus',
     label: '菱形',
     family: 'rhombus',
+    group: 'plane',
     methods: [
       {
         key: 'ah',
@@ -181,6 +230,8 @@ export const SHAPES: GeoShape[] = [
     key: 'square',
     label: '正方形',
     family: 'square',
+    group: 'plane',
+    parent: 'rectangle',
     methods: [
       {
         key: 'side',
@@ -208,6 +259,7 @@ export const SHAPES: GeoShape[] = [
     key: 'trapezoid',
     label: '梯形',
     family: 'trapezoid',
+    group: 'plane',
     methods: [
       {
         key: 'abh',
@@ -220,6 +272,7 @@ export const SHAPES: GeoShape[] = [
     key: 'circle',
     label: '圆',
     family: 'circle',
+    group: 'plane',
     methods: [
       {
         key: 'r',
@@ -237,6 +290,7 @@ export const SHAPES: GeoShape[] = [
     key: 'sector',
     label: '扇形',
     family: 'sector',
+    group: 'plane',
     methods: [
       {
         key: 'rt',
@@ -249,6 +303,7 @@ export const SHAPES: GeoShape[] = [
     key: 'polygon',
     label: '正多边形',
     family: 'polygon',
+    group: 'plane',
     methods: [
       {
         key: 'na',
@@ -261,6 +316,7 @@ export const SHAPES: GeoShape[] = [
     key: 'cuboid',
     label: '长方体',
     family: 'cuboid',
+    group: 'solid',
     methods: [
       {
         key: 'abh',
@@ -273,6 +329,8 @@ export const SHAPES: GeoShape[] = [
     key: 'cube',
     label: '立方体',
     family: 'cube',
+    group: 'solid',
+    parent: 'cuboid',
     methods: [
       {
         key: 'a',
@@ -285,6 +343,7 @@ export const SHAPES: GeoShape[] = [
     key: 'pyramid',
     label: '棱锥',
     family: 'pyramid',
+    group: 'solid',
     methods: [
       {
         key: 'abh',
@@ -297,6 +356,7 @@ export const SHAPES: GeoShape[] = [
     key: 'pyramidFrustum',
     label: '棱台',
     family: 'pyramidFrustum',
+    group: 'solid',
     methods: [
       {
         key: 'abhab',
@@ -315,6 +375,7 @@ export const SHAPES: GeoShape[] = [
     key: 'cylinder',
     label: '圆柱',
     family: 'cylinder',
+    group: 'solid',
     methods: [
       {
         key: 'rh',
@@ -332,6 +393,7 @@ export const SHAPES: GeoShape[] = [
     key: 'cone',
     label: '圆锥',
     family: 'cone',
+    group: 'solid',
     methods: [
       {
         key: 'rh',
@@ -364,6 +426,7 @@ export const SHAPES: GeoShape[] = [
     key: 'coneFrustum',
     label: '圆台',
     family: 'coneFrustum',
+    group: 'solid',
     methods: [
       {
         key: 'rhr',
@@ -389,6 +452,7 @@ export const SHAPES: GeoShape[] = [
     key: 'sphere',
     label: '球',
     family: 'sphere',
+    group: 'solid',
     methods: [
       {
         key: 'r',
@@ -482,20 +546,24 @@ function solveTriangle(method: string, v: Record<string, string>): GeoSolution |
       return Math.sqrt(p * (p - a) * (p - b) * (p - c))
     })()
     const height = (2 * area) / c
-    const note =
-      Math.abs(a * a + b * b - c * c) < 1e-9
-        ? '*直角三角形'
-        : Math.abs(a - b) < 1e-9 && Math.abs(a - c) < 1e-9
-          ? '*等边三角形'
-          : Math.abs(a - b) < 1e-9 || Math.abs(b - c) < 1e-9 || Math.abs(a - c) < 1e-9
-            ? '*等腰三角形'
-            : ''
+    // 直角可能在任意一条边上，三个组合都验一遍，不能只验 c 是斜边。
+    const right =
+      Math.abs(a * a + b * b - c * c) < 1e-9 ||
+      Math.abs(a * a + c * c - b * b) < 1e-9 ||
+      Math.abs(b * b + c * c - a * a) < 1e-9
+    const note = right
+      ? '*直角三角形'
+      : Math.abs(a - b) < 1e-9 && Math.abs(a - c) < 1e-9
+        ? '*等边三角形'
+        : Math.abs(a - b) < 1e-9 || Math.abs(b - c) < 1e-9 || Math.abs(a - c) < 1e-9
+          ? '*等腰三角形'
+          : ''
     return {
       rows: [
         out('面积', fmt(area)),
         out('周长', fmt(a + b + c)),
         out('高（以 c 为底）', fmt(height)),
-        out('内切圆半径', fmt(area / (a + b + c) * 2)),
+        out('内切圆半径', fmt((2 * area) / (a + b + c))),
         out('外接圆半径', fmt((a * b * c) / (4 * area))),
       ],
       note,
@@ -717,7 +785,7 @@ function solveSector(v: Record<string, string>): GeoSolution | Solution | string
       out('周长', fmt(arc + 2 * r)),
       out('弦长', fmt(2 * r * Math.sin((theta * PI) / 360))),
     ],
-    note: Math.abs(theta - 360) < 1e-9 ? '*圆' : Math.abs(theta - 180) < 1e-9 ? '*半圆' : '',
+    note: Math.abs(theta - 360) < 1e-9 ? '*整圆' : Math.abs(theta - 180) < 1e-9 ? '*半圆' : '',
     metrics: { r, theta },
   }
 }
@@ -810,11 +878,19 @@ function solvePyramidFrustum(v: Record<string, string>): GeoSolution | Solution 
   if (!positive(a, b, h, a2, b2)) return '五个输入都必须大于 0'
   const areaTop = a2 * b2
   const areaBottom = a * b
+  // 正棱台：侧面是等腰梯形，斜高由高与上下底在垂直方向的偏移合成。
+  const slantA = Math.sqrt(h * h + ((b - b2) / 2) * ((b - b2) / 2))
+  const slantB = Math.sqrt(h * h + ((a - a2) / 2) * ((a - a2) / 2))
+  const lateral = (a + a2) * slantA + (b + b2) * slantB
   return {
     rows: [
       out('体积', fmt((h / 3) * (areaBottom + areaTop + Math.sqrt(areaBottom * areaTop)))),
       out('下底面积', fmt(areaBottom)),
       out('上底面积', fmt(areaTop)),
+      out('侧面积', fmt(lateral)),
+      out('表面积', fmt(areaBottom + areaTop + lateral)),
+      out('斜高（a 边）', fmt(slantA)),
+      out('斜高（b 边）', fmt(slantB)),
     ],
     note: '',
     metrics: { a, b, h, a2, b2 },

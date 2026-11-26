@@ -42,6 +42,23 @@ interface Ell {
   ry: number
   fill: boolean
   dash: boolean
+  /** 只填色不描边：圆柱 / 圆台的上底面。 */
+  bare?: boolean
+}
+type AreaOp =
+  | { kind: 'line'; to: Point }
+  | { kind: 'arc'; cx: number; cy: number; rx: number; ry: number; half: 'top' | 'bottom' }
+interface Area {
+  kind: 'area'
+  start: Point
+  ops: AreaOp[]
+}
+/** 直角标志：屏幕坐标里固定 10 px，不随图形缩放变大。 */
+interface RightAngle {
+  kind: 'right'
+  at: Point
+  p: Point
+  q: Point
 }
 interface Arc {
   kind: 'arc'
@@ -74,7 +91,7 @@ interface Dot {
   kind: 'dot'
   p: Point
 }
-type Prim = Poly | Ell | Arc | Label | Angle | Dot
+type Prim = Poly | Ell | Arc | Area | Label | Angle | RightAngle | Dot
 
 function metric(key: string, fallback: number): number {
   const value = props.metrics[key]
@@ -97,8 +114,25 @@ function build(): Prim[] {
       fill: opts.dash ? false : (opts.fill ?? Boolean(opts.close)),
       dash: Boolean(opts.dash),
     })
-  const ellipse = (cx: number, cy: number, rx: number, ry: number, opts: { fill?: boolean; dash?: boolean } = {}) =>
-    prims.push({ kind: 'ellipse', cx, cy, rx, ry, fill: Boolean(opts.fill), dash: Boolean(opts.dash) })
+  const ellipse = (
+    cx: number,
+    cy: number,
+    rx: number,
+    ry: number,
+    opts: { fill?: boolean; dash?: boolean; bare?: boolean } = {},
+  ) =>
+    prims.push({
+      kind: 'ellipse',
+      cx,
+      cy,
+      rx,
+      ry,
+      fill: Boolean(opts.fill),
+      dash: Boolean(opts.dash),
+      bare: Boolean(opts.bare),
+    })
+  const area = (start: Point, ops: AreaOp[]) => prims.push({ kind: 'area', start, ops })
+  const rightAngle = (at: Point, p: Point, q: Point) => prims.push({ kind: 'right', at, p, q })
   const half = (cx: number, cy: number, rx: number, ry: number, side: 'top' | 'bottom', dash = false) =>
     prims.push({ kind: 'arc', cx, cy, rx, ry, half: side, dash })
   const label = (key: string, x: number, y: number, dx = 0, dy = 0, anchor: Anchor = 'middle') =>
@@ -162,8 +196,7 @@ function build(): Prim[] {
       const corner: Point = [0, a]
       const right: Point = [b, a]
       line([top, corner, right], { close: true })
-      const size = Math.min(a, b) * 0.2
-      line([[size, a], [size, a - size], [0, a - size]])
+      rightAngle(corner, top, right)
       label('a', 0, a / 2, -12, 0, 'end')
       label('b', b / 2, a, 0, 18)
       label('c', b / 2, a / 2, 14, -10, 'start')
@@ -264,7 +297,8 @@ function build(): Prim[] {
       line(pts, { close: true })
       const m = midpoint(pts[0], pts[1])
       const len = Math.hypot(m[0], m[1]) || 1
-      label('n', pts[0][0], pts[0][1], 0, -12)
+      // 边数写在图形正中，避开所有边和顶点
+      label('n', 0, 0, 0, 4)
       label('a', m[0], m[1], (m[0] / len) * 16, (m[1] / len) * 16)
       break
     }
@@ -276,15 +310,19 @@ function build(): Prim[] {
       const b = cube ? a : metric('b', 3)
       const dx = b * 0.5
       const dy = b * 0.36
-      // 前面 + 可见的三条纵深棱用实线，被挡住的后面用虚线。
-      line([[0, 0], [a, 0], [a, h], [0, h]], { close: true })
-      line([[0, 0], [dx, -dy]])
-      line([[a, 0], [a + dx, -dy]])
-      line([[a, h], [a + dx, h - dy]])
-      line([[dx, -dy], [a + dx, -dy], [a + dx, h - dy], [dx, h - dy]], { close: true, dash: true })
+      // 纵深朝右上：后上边、后右边与三条纵棱都在轮廓上，画实线；
+      // 后下边、后左边和被前面挡住的左下纵棱画虚线。
+      const P: Point[] = [[0, 0], [a, 0], [a, h], [0, h]]
+      const Q: Point[] = [[dx, -dy], [a + dx, -dy], [a + dx, h - dy], [dx, h - dy]]
+      // 前面、顶面、右面都是可见面，一起填色，盒子才不会看成一块立着的板。
+      line(P, { close: true })
+      line([P[0], Q[0], Q[1], P[1]], { close: true })
+      line([P[1], Q[1], Q[2], P[2]], { close: true })
+      line([Q[2], Q[3], Q[0]], { dash: true })
+      line([P[3], Q[3]], { dash: true })
       label('a', a / 2, h, 0, 18)
       if (!cube) {
-        label('b', a + dx, -dy / 2, 12, 0, 'start')
+        label('b', a + dx / 2, -dy / 2, 12, 0, 'start')
         label('h', 0, h / 2, -10, 0, 'end')
       }
       break
@@ -296,41 +334,66 @@ function build(): Prim[] {
       const h = metric('h', 5)
       const dx = b * 0.5
       const dy = b * 0.36
-      // 底面平行四边形：前面一条边贴底，后面的边抬高；后面两条棱被挡住，用虚线。
-      line([[0, 0], [a, 0], [a + dx, -dy]], { close: true })
-      line([[0, 0], [dx, -dy]], { dash: true })
-      line([[a + dx, -dy], [dx, -dy]], { dash: true })
-      const centerX = a / 2 + dx / 2
+      // 底面平行四边形：P1 前左、P2 前右、P3 后右、P4 后左，O 是底面中心。
+      // 视线从前上方偏右看，可见的是前面、右面（棱台还有上底面）；
+      // 落在这两个面外轮廓上的棱是实线，P4 那两条（左上）被挡住，画虚线。
+      const P1: Point = [0, 0]
+      const P2: Point = [a, 0]
+      const P3: Point = [a + dx, -dy]
+      const P4: Point = [dx, -dy]
+      const O: Point = [a / 2 + dx / 2, -dy / 2]
       if (props.family === 'pyramid') {
-        const apex: Point = [centerX, -h]
-        line([apex, [0, 0]])
-        line([apex, [a, 0]])
-        line([apex, [a + dx, -dy]])
-        line([apex, [dx, -dy]], { dash: true })
-        line([[centerX, -dy / 2], apex], { dash: true })
+        const apex: Point = [O[0], O[1] - h]
+        area(P1, [
+          { kind: 'line', to: P2 },
+          { kind: 'line', to: P3 },
+          { kind: 'line', to: apex },
+        ])
+        line([P1, P2])
+        line([P2, P3])
+        line([P3, P4], { dash: true })
+        line([P4, P1], { dash: true })
+        line([apex, P1])
+        line([apex, P2])
+        line([apex, P3])
+        line([apex, P4], { dash: true })
+        line([O, apex], { dash: true })
         dot(apex)
+        label('h', O[0], O[1] - h / 2, -12, 0, 'end')
       } else {
         const a2 = metric('a2', a * 0.55)
         const b2 = metric('b2', b * 0.55)
         const dx2 = b2 * 0.5
         const dy2 = b2 * 0.36
-        const topBaseY = -dy / 2 - h
-        const t0: Point = [centerX - (a2 + dx2) / 2, topBaseY + dy2 / 2]
-        const t1: Point = [t0[0] + a2, t0[1]]
-        const t2: Point = [t1[0] + dx2, t1[1] - dy2]
-        const t3: Point = [t0[0] + dx2, t0[1] - dy2]
-        line([t0, t1, t2, t3], { close: true })
-        line([t0, [0, 0]])
-        line([t1, [a, 0]])
-        line([t2, [a + dx, -dy]])
-        line([t3, [dx, -dy]], { dash: true })
-        line([[centerX, -dy / 2], [centerX, topBaseY]], { dash: true })
-        label('a′', (t2[0] + t3[0]) / 2, t3[1], 0, -12)
-        label('b′', (t1[0] + t2[0]) / 2, (t1[1] + t2[1]) / 2, 12, 0, 'start')
+        // 上底与底面同形同向，中心正对在高 h 处。
+        const T1: Point = [O[0] - a2 / 2 - dx2 / 2, O[1] - h + dy2 / 2]
+        const T2: Point = [T1[0] + a2, T1[1]]
+        const T3: Point = [T2[0] + dx2, T2[1] - dy2]
+        const T4: Point = [T1[0] + dx2, T1[1] - dy2]
+        // 前面 + 右面 + 上底面，并集正好是轮廓
+        area(P1, [
+          { kind: 'line', to: P2 },
+          { kind: 'line', to: P3 },
+          { kind: 'line', to: T3 },
+          { kind: 'line', to: T4 },
+          { kind: 'line', to: T1 },
+        ])
+        line([T1, T2, T3, T4], { close: true })
+        line([P1, P2])
+        line([P2, P3])
+        line([P3, P4], { dash: true })
+        line([P4, P1], { dash: true })
+        line([T1, P1])
+        line([T2, P2])
+        line([T3, P3])
+        line([T4, P4], { dash: true })
+        line([[O[0], O[1] - h], O], { dash: true })
+        label('a′', (T1[0] + T2[0]) / 2, T1[1], 0, -28)
+        label('b′', (T2[0] + T3[0]) / 2, (T2[1] + T3[1]) / 2, 12, 0, 'start')
+        label('h', O[0], O[1] - h / 2, -12, 0, 'end')
       }
       label('a', a / 2, 0, 0, 18)
-      label('b', a + dx / 2, -dy / 2, 12, 0, 'start')
-      label('h', centerX, -dy / 2 - h / 2, -12, 0, 'end')
+      label('b', (P2[0] + P3[0]) / 2, (P2[1] + P3[1]) / 2, 12, 0, 'start')
       break
     }
     case 'cylinder':
@@ -343,6 +406,11 @@ function build(): Prim[] {
       const apex: Point = [0, 0]
 
       if (props.family === 'cone') {
+        // 侧面：顶点 + 两条母线 + 底面靠前的那条弧
+        area(apex, [
+          { kind: 'line', to: [-r, bottom] },
+          { kind: 'arc', cx: 0, cy: bottom, rx: r, ry, half: 'bottom' },
+        ])
         half(0, bottom, r, ry, 'bottom')
         half(0, bottom, r, ry, 'top', true)
         line([apex, [-r, bottom]])
@@ -355,6 +423,13 @@ function build(): Prim[] {
       } else {
         const r2 = props.family === 'coneFrustum' ? metric('r2', r * 0.5) : r
         const ry2 = Math.max(r2 * 0.28, 0.12)
+        // 侧面 + 上底面：可见面整块浅填充
+        area([-r2, 0], [
+          { kind: 'line', to: [-r, bottom] },
+          { kind: 'arc', cx: 0, cy: bottom, rx: r, ry, half: 'bottom' },
+          { kind: 'line', to: [r2, 0] },
+        ])
+        ellipse(0, 0, r2, ry2, { fill: true, bare: true })
         half(0, 0, r2, ry2, 'bottom')
         half(0, 0, r2, ry2, 'top')
         half(0, bottom, r, ry, 'bottom')
@@ -389,8 +464,10 @@ function build(): Prim[] {
     }
     default: {
       const r = metric('r', 3)
+      // 球的轮廓整条可见；赤道前半实线、后半被球体挡住用虚线。
       ellipse(0, 0, r, r, { fill: true })
-      ellipse(0, 0, r, r * 0.32, { dash: true })
+      half(0, 0, r, r * 0.32, 'top', true)
+      half(0, 0, r, r * 0.32, 'bottom')
       dot([0, 0])
       if (has('d')) {
         line([[-r, 0], [r, 0]], { dash: true })
@@ -426,9 +503,21 @@ const scene = computed(() => {
     } else if (prim.kind === 'arc') {
       xs.push(prim.cx - prim.rx, prim.cx + prim.rx)
       ys.push(prim.cy, prim.cy + (prim.half === 'bottom' ? prim.ry : -prim.ry))
+    } else if (prim.kind === 'area') {
+      xs.push(prim.start[0])
+      ys.push(prim.start[1])
+      for (const op of prim.ops) {
+        if (op.kind === 'line') {
+          xs.push(op.to[0])
+          ys.push(op.to[1])
+        } else {
+          xs.push(op.cx - op.rx, op.cx + op.rx)
+          ys.push(op.cy, op.cy + (op.half === 'bottom' ? op.ry : -op.ry))
+        }
+      }
     }
   }
-  if (!xs.length) return { dash: [] as ShapeItem[], solid: [] as ShapeItem[], arcs: [] as string[], labels: [], dots: [] }
+  if (!xs.length) return { fills: [] as ShapeItem[], dash: [] as ShapeItem[], solid: [] as ShapeItem[], arcs: [] as string[], labels: [], dots: [] }
 
   const minX = Math.min(...xs)
   const maxX = Math.max(...xs)
@@ -443,6 +532,7 @@ const scene = computed(() => {
   const X = (x: number) => round(x * scale + ox)
   const Y = (y: number) => round(y * scale + oy)
 
+  const fills: ShapeItem[] = []
   const dash: ShapeItem[] = []
   const solid: ShapeItem[] = []
   const arcs: string[] = []
@@ -464,7 +554,32 @@ const scene = computed(() => {
       const rx = round(prim.rx * scale)
       const ry = round(prim.ry * scale)
       const d = `M${cx - rx} ${cy} a${rx} ${ry} 0 1 0 ${rx * 2} 0 a${rx} ${ry} 0 1 0 ${-rx * 2} 0 Z`
-      ;(prim.dash ? dash : solid).push({ d, fill: prim.fill && !prim.dash })
+      if (prim.bare) fills.push({ d, fill: true })
+      else (prim.dash ? dash : solid).push({ d, fill: prim.fill && !prim.dash })
+    } else if (prim.kind === 'area') {
+      const head = `M${X(prim.start[0])} ${Y(prim.start[1])}`
+      const parts = prim.ops.map(op => {
+        if (op.kind === 'line') return `L${X(op.to[0])} ${Y(op.to[1])}`
+        const rx = round(op.rx * scale)
+        const ry = round(op.ry * scale)
+        const sweep = op.half === 'bottom' ? 0 : 1
+        return `A${rx} ${ry} 0 0 ${sweep} ${X(op.cx + op.rx)} ${Y(op.cy)}`
+      })
+      fills.push({ d: `${head} ${parts.join(' ')} Z`, fill: true })
+    } else if (prim.kind === 'right') {
+      const sx = X(prim.at[0])
+      const sy = Y(prim.at[1])
+      const unit = (p: Point): Point => {
+        const dx = X(p[0]) - sx
+        const dy = Y(p[1]) - sy
+        const len = Math.hypot(dx, dy) || 1
+        return [dx / len, dy / len]
+      }
+      const u1 = unit(prim.p)
+      const u2 = unit(prim.q)
+      const s = 10
+      const d = `M${round(sx + u1[0] * s)} ${round(sy + u1[1] * s)} L${round(sx + (u1[0] + u2[0]) * s)} ${round(sy + (u1[1] + u2[1]) * s)} L${round(sx + u2[0] * s)} ${round(sy + u2[1] * s)}`
+      solid.push({ d, fill: false })
     } else if (prim.kind === 'arc') {
       const cx = X(prim.cx)
       const cy = Y(prim.cy)
@@ -519,12 +634,15 @@ const scene = computed(() => {
     }
   }
 
-  return { dash, solid, arcs, labels, dots }
+  return { fills, dash, solid, arcs, labels, dots }
 })
 </script>
 
 <template>
   <svg class="figure" :class="{ stale }" :viewBox="`0 0 ${W} ${H}`" role="img" aria-label="几何示意图">
+    <g class="faces">
+      <path v-for="(item, i) in scene.fills" :key="`f${i}`" :d="item.d" />
+    </g>
     <g class="shape">
       <path
         v-for="(item, i) in scene.dash"
@@ -569,6 +687,12 @@ const scene = computed(() => {
   stroke-linejoin: round;
 }
 
+/* 曲面体的可见面：只填色不描边，边界交给实线 / 虚线画 */
+.faces path {
+  fill: color-mix(in srgb, var(--fr-primary) 8%, transparent);
+  stroke: none;
+}
+
 .shape path.flat {
   fill: none;
 }
@@ -594,5 +718,10 @@ const scene = computed(() => {
   fill: var(--fr-text);
   font-size: 11.5px;
   font-weight: 600;
+  /* 白描边垫底：标注压在棱或虚线上时也读得清 */
+  paint-order: stroke;
+  stroke: var(--fr-surface-alt);
+  stroke-width: 3px;
+  stroke-linejoin: round;
 }
 </style>

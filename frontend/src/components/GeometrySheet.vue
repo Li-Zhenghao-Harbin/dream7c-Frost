@@ -13,10 +13,10 @@ import {
   findMethod,
   findShape,
   inputsFilled,
-  SHAPES,
   solveGeometry,
 } from '../tools/geometry'
 import GeometryFigure from './GeometryFigure.vue'
+import ShapePicker from './ShapePicker.vue'
 
 const props = defineProps<{ doc: DocState }>()
 
@@ -48,9 +48,10 @@ watch([() => shape.value.key, () => method.value.key], () => {
   lastMetrics.value = {}
 })
 
-function setShape(event: Event): void {
+function setShape(key: string): void {
   if (!draft.value) return
-  const next = findShape((event.target as HTMLSelectElement).value)
+  const next = findShape(key)
+  if (next.key === draft.value.shape) return
   const first = next.methods[0]
   draft.value.shape = next.key
   draft.value.method = first.key
@@ -88,12 +89,10 @@ async function copyResult(): Promise<void> {
 <template>
   <div v-if="draft" class="sheet">
     <div class="head">
-      <label class="field">
+      <div class="field">
         <span>图形</span>
-        <select class="fr-select" :value="shape.key" @change="setShape">
-          <option v-for="item in SHAPES" :key="item.key" :value="item.key">{{ item.label }}</option>
-        </select>
-      </label>
+        <ShapePicker :model-value="shape.key" @update:model-value="setShape" />
+      </div>
       <label class="field">
         <span>方法</span>
         <select class="fr-select" :value="method.key" @change="setMethod">

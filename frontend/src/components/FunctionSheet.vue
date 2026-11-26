@@ -37,11 +37,12 @@ const rows = computed(() => (ready.value && !error.value ? describeFunction(mode
 /** 参数列表下方的参考形式，固定写字母（不带具体数值），作为填参的参照。 */
 const reference = computed(() => referenceForm(def.value.key))
 
+/** 求值结果写在 x 下方，和「参考形式」同一档样式；x 没填时整行不出现。 */
 const evaluated = computed(() => {
   const raw = (draft.value?.x ?? '').trim()
-  if (!raw) return '—'
+  if (!raw) return ''
   const x = Number(raw)
-  if (!Number.isFinite(x)) return '输入有误'
+  if (!Number.isFinite(x)) return '—'
   if (!ready.value || error.value) return '—'
   const y = evalAt(model.value, x)
   if (!Number.isFinite(y)) return '无定义'
@@ -70,7 +71,9 @@ function reset(): void {
 async function copyResult(): Promise<void> {
   if (!rows.value.length) return
   const lines = rows.value.map(row => `${row.label}：${row.value}`)
-  if (draft.value?.x?.trim() && evaluated.value !== '—') lines.push(`f(${draft.value.x}) = ${evaluated.value}`)
+  if (draft.value?.x?.trim() && evaluated.value && evaluated.value !== '—') {
+    lines.push(`f(${draft.value.x}) = ${evaluated.value}`)
+  }
   await workspace.copyText(lines.join('\n'))
 }
 </script>
@@ -116,11 +119,9 @@ async function copyResult(): Promise<void> {
               <span class="key">x</span>
               <input v-model="draft.x" class="cell" type="text" inputmode="decimal" />
             </label>
-            <div class="row static">
-              <span class="key">f(x)</span>
-              <span class="val">{{ evaluated }}</span>
-            </div>
           </div>
+          <!-- 结果不占列表行：写在列表下方，与参考形式同一档样式 -->
+          <p v-if="evaluated" class="reference">f(x) = {{ evaluated }}</p>
         </section>
 
         <!-- 必要项没填时整段性质都不出现，只留参数与求值。 -->
