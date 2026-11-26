@@ -286,6 +286,150 @@ export namespace model {
 	    }
 	}
 	
+	export class LedgerData {
+	    members: string[];
+	    years: number[];
+	    entries: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new LedgerData(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.members = source["members"];
+	        this.years = source["years"];
+	        this.entries = source["entries"];
+	    }
+	}
+	export class LedgerLine {
+	    name: string;
+	    price: string;
+	    count: number;
+	    shares: number[];
+	
+	    static createFrom(source: any = {}) {
+	        return new LedgerLine(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.price = source["price"];
+	        this.count = source["count"];
+	        this.shares = source["shares"];
+	    }
+	}
+	export class LedgerOrder {
+	    payer: number;
+	    lines: LedgerLine[];
+	
+	    static createFrom(source: any = {}) {
+	        return new LedgerOrder(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.payer = source["payer"];
+	        this.lines = this.convertValues(source["lines"], LedgerLine);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class LedgerRow {
+	    member: string;
+	    amount: string;
+	    payer: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new LedgerRow(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.member = source["member"];
+	        this.amount = source["amount"];
+	        this.payer = source["payer"];
+	    }
+	}
+	export class LedgerSettlement {
+	    payer: string;
+	    total: string;
+	    rows: LedgerRow[];
+	    text: string;
+	    saved: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new LedgerSettlement(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.payer = source["payer"];
+	        this.total = source["total"];
+	        this.rows = this.convertValues(source["rows"], LedgerRow);
+	        this.text = source["text"];
+	        this.saved = source["saved"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class LedgerStats {
+	    members: string[];
+	    years: number[];
+	    member: string;
+	    year: number;
+	    months: string[];
+	    total: string;
+	    empty: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new LedgerStats(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.members = source["members"];
+	        this.years = source["years"];
+	        this.member = source["member"];
+	        this.year = source["year"];
+	        this.months = source["months"];
+	        this.total = source["total"];
+	        this.empty = source["empty"];
+	    }
+	}
 	
 	export class SolsticeStep {
 	    command: string;

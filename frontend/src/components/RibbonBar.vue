@@ -2,12 +2,16 @@
 import { computed, ref } from 'vue'
 import RibbonButton from './RibbonButton.vue'
 import { useUi } from '../stores/ui'
+import { useLedger } from '../stores/ledger'
 import { useWorkspace } from '../stores/workspace'
 
 const ui = useUi()
 const workspace = useWorkspace()
+const ledger = useLedger()
 
-const hasDoc = computed(() => Boolean(workspace.activeDoc.name))
+/** 文本文档：公式 / 编辑 / 保存只对真正带内容的文档开放。 */
+const hasDoc = computed(() => workspace.activeDoc.kind === 'text' && Boolean(workspace.activeDoc.name))
+const hasOrder = computed(() => workspace.activeDoc.kind === 'order')
 
 const formulaGroups: { label: string; items: { label: string; op: string }[] }[] = [
   {
@@ -115,6 +119,15 @@ const dataGroup = ref<DataGroup>('生成')
           :disabled="!hasDoc"
           @click="workspace.runFormula(item.op)"
         />
+      </div>
+    </template>
+
+    <template v-else-if="ui.ribbon === 'ledger'">
+      <div class="items">
+        <RibbonButton label="群组" @click="ledger.groupOpen = true" />
+        <RibbonButton label="订单" @click="ledger.openOrder()" />
+        <RibbonButton label="结算" :disabled="!hasOrder" @click="ledger.settle()" />
+        <RibbonButton label="统计" @click="ledger.openStats()" />
       </div>
     </template>
 

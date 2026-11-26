@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { registerEditor } from '../composables/editorBridge'
 import { useUi } from '../stores/ui'
 import { useWorkspace } from '../stores/workspace'
+import OrderSheet from './OrderSheet.vue'
 
 const props = defineProps<{ pane: number }>()
 const workspace = useWorkspace()
@@ -183,6 +184,8 @@ onBeforeUnmount(() => {
         <button class="fr-btn" type="button" @click.stop="workspace.chooseFolder()">选择文件夹</button>
       </div>
     </div>
+
+    <OrderSheet v-else-if="doc.kind === 'order'" :doc="doc" />
 
     <textarea
       v-else

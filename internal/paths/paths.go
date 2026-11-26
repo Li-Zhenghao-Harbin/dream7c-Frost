@@ -12,6 +12,7 @@ const (
 	workspaceName = "柒幻 霜降"
 	settingsName  = "settings.json"
 	orderName     = "order.json"
+	ledgerName    = "ledger.json"
 )
 
 // ConfigDir 返回 %APPDATA%\dream7c Frost，不存在则创建。
@@ -43,6 +44,15 @@ func OrderFile() (string, error) {
 		return "", err
 	}
 	return filepath.Join(dir, orderName), nil
+}
+
+// LedgerFile 返回分账数据（群组成员与历史记录）的存放路径。
+func LedgerFile() (string, error) {
+	dir, err := ConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, ledgerName), nil
 }
 
 // DefaultWorkspace 返回「文档\柒幻 霜降」。

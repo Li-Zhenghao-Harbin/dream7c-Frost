@@ -8,6 +8,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	"frost/internal/compute"
+	"frost/internal/model"
 	"frost/internal/settings"
 )
 
@@ -230,5 +231,44 @@ func TestImportFilesIntoSubfolder(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(work, "拖入.md")); err != nil {
 		t.Fatalf("应复制到工作目录根: %v", err)
+	}
+}
+
+// 分账绑定：成员落盘、结算、历史与统计都走配置目录，不碰工作目录。
+func TestLedgerBindings(t *testing.T) {
+	a, _ := newTestApp(t)
+	if _, err := a.SaveLedgerMembers([]string{"张三", "李四", "王五"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.GetLedger().Members; len(got) != 3 || got[0] != "张三" {
+		t.Fatalf("成员 = %+v", got)
+	}
+	order := model.LedgerOrder{
+		Payer: 0,
+		Lines: []model.LedgerLine{{Name: "火锅", Price: "100", Count: 1, Shares: []int{0, 1, 2}}},
+	}
+	settlement, err := a.SettleLedgerOrder(order)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settlement.Total != "100.00" || settlement.Saved != 0 {
+		t.Fatalf("只结算不应写历史: %+v", settlement)
+	}
+	saved, err := a.SaveLedgerSettlement(order)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.Saved != 3 {
+		t.Fatalf("保存条数 = %d", saved.Saved)
+	}
+	if entries := a.GetLedger().Entries; entries != 3 {
+		t.Fatalf("历史条数 = %d", entries)
+	}
+	stats := a.LedgerStatistics("李四", a.GetLedger().Years[0])
+	if stats.Empty || stats.Total != "33.33" {
+		t.Fatalf("统计 = %+v", stats)
+	}
+	if _, err := os.Stat(filepath.Join(os.Getenv("APPDATA"), "dream7c Frost", "ledger.json")); err != nil {
+		t.Fatalf("ledger.json 没有落盘: %v", err)
 	}
 }

@@ -92,3 +92,53 @@ type SolsticeResult struct {
 	Ans   string         `json:"ans"`
 	Error string         `json:"error"`
 }
+
+// ---------------------------------------------------------------- 分账
+
+// LedgerLine 是订单里的一行：名称、单价、数量与共享成员下标。
+type LedgerLine struct {
+	Name   string `json:"name"`
+	Price  string `json:"price"`
+	Count  int    `json:"count"`
+	Shares []int  `json:"shares"`
+}
+
+// LedgerOrder 是一次结算的输入：支付者下标与全部行。
+type LedgerOrder struct {
+	Payer int          `json:"payer"`
+	Lines []LedgerLine `json:"lines"`
+}
+
+// LedgerRow 是结算结果里一位成员的应付金额；Payer 为真时表示支付者本人。
+type LedgerRow struct {
+	Member string `json:"member"`
+	Amount string `json:"amount"`
+	Payer  bool   `json:"payer"`
+}
+
+// LedgerSettlement 是结算结果：总金额、每人应付、可直接复制的文本、落盘条数。
+type LedgerSettlement struct {
+	Payer string      `json:"payer"`
+	Total string      `json:"total"`
+	Rows  []LedgerRow `json:"rows"`
+	Text  string      `json:"text"`
+	Saved int         `json:"saved"`
+}
+
+// LedgerData 是成员名单与历史概览。
+type LedgerData struct {
+	Members []string `json:"members"`
+	Years   []int    `json:"years"`
+	Entries int      `json:"entries"`
+}
+
+// LedgerStats 是某成员某年的月度统计；Months 固定 12 项。
+type LedgerStats struct {
+	Members []string `json:"members"`
+	Years   []int    `json:"years"`
+	Member  string   `json:"member"`
+	Year    int      `json:"year"`
+	Months  []string `json:"months"`
+	Total   string   `json:"total"`
+	Empty   bool     `json:"empty"`
+}

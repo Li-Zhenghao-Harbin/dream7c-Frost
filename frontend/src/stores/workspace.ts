@@ -6,7 +6,15 @@ import { askConfirm } from '../composables/confirm'
 import { restoreSelection, selectionOf } from '../composables/editorBridge'
 import { toast } from '../composables/toast'
 import { applyFileOrder, dirKey, dirPathKey } from '../fileTree'
-import type { ComputeResult, DocPayload, FileEntry, GeneratePayload, Settings, TextStats } from '../types'
+import type {
+  ComputeResult,
+  DocPayload,
+  FileEntry,
+  GeneratePayload,
+  LedgerOrderDraft,
+  Settings,
+  TextStats,
+} from '../types'
 import { useUi } from './ui'
 
 export type Layout = 'single' | 'horizontal' | 'vertical'
@@ -18,9 +26,15 @@ interface Snapshot {
   end: number
 }
 
+export type DocKind = 'text' | 'order'
+
 export interface DocState {
   id: number
   name: string
+  /** 文本文档还是分账订单页；订单页没有路径、不写盘、不参与保存。 */
+  kind: DocKind
+  /** 订单页的草稿数据；文本文档为 null。 */
+  order: LedgerOrderDraft | null
   /** 原文件扩展名（含点）；临时文档为空。 */
   ext: string
   path: string
@@ -69,6 +83,8 @@ function emptyDoc(): DocState {
   return {
     id: 0,
     name: '',
+    kind: 'text',
+    order: null,
     ext: '',
     path: '',
     content: '',
@@ -122,6 +138,7 @@ export const useWorkspace = defineStore('workspace', () => {
   const busy = ref(false)
 
   let nextId = 1
+  let nextLineId = 1
   let statsTimer = 0
 
   const docAt = (pane: number): DocState => {
@@ -195,6 +212,8 @@ export const useWorkspace = defineStore('workspace', () => {
     doc.created = payload.created
     doc.modified = payload.modified
     doc.temp = temp
+    doc.kind = 'text'
+    doc.order = null
     doc.history = [{ content: payload.content, start: 0, end: 0 }]
     doc.histIndex = 0
     doc.histTime = 0
@@ -211,6 +230,33 @@ export const useWorkspace = defineStore('workspace', () => {
       { name: nextTempName(), ext: '', path: '', content, encoding: 'UTF-8', size: 0, created: stamp(), modified: '' },
       true,
     )
+  }
+
+  /** 订单页每次新开一份，名字按「订单 / 订单 2……」递增。 */
+  function openOrderTab(pane?: number): DocState {
+    const target = pane ?? active.value
+    const used = new Set(docs.value.map(doc => doc.name))
+    let name = '订单'
+    if (used.has(name)) {
+      let n = 2
+      while (used.has(`订单 ${n}`)) n += 1
+      name = `订单 ${n}`
+    }
+    const doc = mountDoc(
+      target,
+      { name, ext: '', path: '', content: '', encoding: '', size: 0, created: stamp(), modified: '' },
+      true,
+    )
+    doc.kind = 'order'
+    doc.order = { payer: -1, lines: [] }
+    addOrderLine(doc.order)
+    attach(target)
+    return doc
+  }
+
+  /** 订单页追加一行空数据；共享者留空，由用户显式选择。 */
+  function addOrderLine(order: LedgerOrderDraft): void {
+    order.lines.push({ id: nextLineId++, name: '', price: '', count: 1, shares: [] })
   }
 
   function attach(pane: number): void {
@@ -526,7 +572,7 @@ export const useWorkspace = defineStore('workspace', () => {
 
   async function saveIndex(index: number): Promise<void> {
     const doc = docs.value[index]
-    if (!doc) return
+    if (!doc || doc.kind !== 'text') return
     if (!doc.path || doc.temp) {
       await saveIntoFolder(index)
       return
@@ -581,7 +627,7 @@ export const useWorkspace = defineStore('workspace', () => {
 
   async function saveIndexAs(index: number): Promise<void> {
     const doc = docs.value[index]
-    if (!doc) return
+    if (!doc || doc.kind !== 'text') return
     busy.value = true
     try {
       const defaultName = doc.ext ? docFileName(doc) : `${doc.name || '未命名'}.txt`
@@ -1384,6 +1430,8 @@ export const useWorkspace = defineStore('workspace', () => {
     refreshFiles,
     openFile,
     openDocById,
+    openOrderTab,
+    addOrderLine,
     createNewFile,
     createFolder,
     closeDoc,

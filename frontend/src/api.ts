@@ -2,6 +2,7 @@
 // 组件只认这里的类型，不直接碰生成代码，也不碰 window.go。
 
 import * as bind from '../wailsjs/go/main/App'
+import { model as bindModel } from '../wailsjs/go/models'
 import { mock } from './mock'
 import type {
   Bootstrap,
@@ -9,6 +10,10 @@ import type {
   DocPayload,
   FileEntry,
   GeneratePayload,
+  LedgerData,
+  LedgerOrder,
+  LedgerSettlement,
+  LedgerStats,
   Settings,
   SolsticePayload,
   TextStats,
@@ -195,5 +200,33 @@ export const api = {
 
   quit(): Promise<void> {
     return isDesktop ? invoke(() => bind.Quit()) : pick(mock.quit())
+  },
+
+  // ------------------------------------------------------------ 分账
+
+  getLedger(): Promise<LedgerData> {
+    return isDesktop ? invoke(() => bind.GetLedger()) : pick(mock.getLedger())
+  },
+
+  saveLedgerMembers(names: string[]): Promise<LedgerData> {
+    return isDesktop ? invoke(() => bind.SaveLedgerMembers(names)) : pick(mock.saveLedgerMembers(names))
+  },
+
+  settleLedgerOrder(order: LedgerOrder): Promise<LedgerSettlement> {
+    return isDesktop
+      ? invoke(() => bind.SettleLedgerOrder(bindModel.LedgerOrder.createFrom(order)))
+      : pick(mock.settleLedgerOrder(order))
+  },
+
+  saveLedgerSettlement(order: LedgerOrder): Promise<LedgerSettlement> {
+    return isDesktop
+      ? invoke(() => bind.SaveLedgerSettlement(bindModel.LedgerOrder.createFrom(order)))
+      : pick(mock.saveLedgerSettlement(order))
+  },
+
+  ledgerStatistics(member: string, year: number): Promise<LedgerStats> {
+    return isDesktop
+      ? invoke(() => bind.LedgerStatistics(member, year))
+      : pick(mock.ledgerStatistics(member, year))
   },
 }

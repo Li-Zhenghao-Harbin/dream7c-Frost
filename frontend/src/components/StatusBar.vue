@@ -27,7 +27,7 @@ function setLayout(next: Layout): void {
   <footer class="status">
     <span class="path" :title="workspace.settings.folderPath">{{ workspace.settings.folderPath || '未设置目录' }}</span>
     <span class="spacer" />
-    <template v-if="doc.name">
+    <template v-if="doc.name && doc.kind === 'text'">
       <span>行 {{ workspace.caret.line }} 列 {{ workspace.caret.col }}</span>
       <span class="sep" />
       <span>字符 {{ workspace.stats.chars }}</span>
@@ -37,6 +37,7 @@ function setLayout(next: Layout): void {
       <span>{{ doc.encoding || '—' }}</span>
       <span class="pill" :class="state.kind">{{ state.text }}</span>
     </template>
+    <span v-else-if="doc.name" class="pill ok">订单</span>
 
     <div class="seg" role="group" aria-label="文档布局">
       <button
@@ -78,6 +79,7 @@ function setLayout(next: Layout): void {
       自动换行
     </button>
     <button
+      v-if="doc.kind !== 'order'"
       class="chip props-toggle"
       :class="{ on: ui.propsOpen }"
       type="button"

@@ -35,7 +35,11 @@ export function GenerateData(arg1:main.GenerateRequest):Promise<model.ComputeRes
 
 export function GetBootstrap():Promise<model.Bootstrap>;
 
+export function GetLedger():Promise<model.LedgerData>;
+
 export function ImportFiles(arg1:string,arg2:Array<string>):Promise<Array<model.FileEntry>>;
+
+export function LedgerStatistics(arg1:string,arg2:number):Promise<model.LedgerStats>;
 
 export function ListFiles():Promise<Array<model.FileEntry>>;
 
@@ -69,6 +73,10 @@ export function SaveAs(arg1:string,arg2:string,arg3:string):Promise<model.Docume
 
 export function SaveDocument(arg1:string,arg2:string,arg3:string,arg4:string):Promise<model.Document>;
 
+export function SaveLedgerMembers(arg1:Array<string>):Promise<model.LedgerData>;
+
+export function SaveLedgerSettlement(arg1:model.LedgerOrder):Promise<model.LedgerSettlement>;
+
 export function SaveSettings(arg1:model.Settings):Promise<model.Settings>;
 
 export function SetClipboardText(arg1:string):Promise<void>;
@@ -78,6 +86,8 @@ export function SetDirty(arg1:boolean):Promise<void>;
 export function SetFileOrder(arg1:string,arg2:Array<string>):Promise<void>;
 
 export function SetWindowTheme(arg1:string):Promise<void>;
+
+export function SettleLedgerOrder(arg1:model.LedgerOrder):Promise<model.LedgerSettlement>;
 
 export function TransformData(arg1:main.TransformRequest):Promise<model.ComputeResult>;
 

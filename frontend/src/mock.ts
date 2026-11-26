@@ -7,6 +7,11 @@ import type {
   DocPayload,
   FileEntry,
   GeneratePayload,
+  LedgerData,
+  LedgerOrder,
+  LedgerLine,
+  LedgerSettlement,
+  LedgerStats,
   Settings,
   SolsticePayload,
   TextStats,
@@ -116,6 +121,108 @@ function init() {
   state.folders = [...dirs]
 }
 init()
+
+// ------------------------------------------------------------ 分账
+
+interface MockHistory {
+  user: string
+  date: string
+  price: string
+}
+
+const ledgerState: { members: string[]; history: MockHistory[] } = {
+  members: ['张三', '李四', '王五'],
+  history: [],
+}
+
+/** 金额统一两位小数，和后端 decimal 的显示保持一致。 */
+function money(value: number): string {
+  return (Math.round(value * 100) / 100).toFixed(2)
+}
+
+function today(): string {
+  const now = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+}
+
+function ledgerData(): LedgerData {
+  const years = [...new Set(ledgerState.history.map(item => Number(item.date.slice(0, 4))))]
+    .filter(year => year > 0)
+    .sort((a, b) => b - a)
+  return { members: [...ledgerState.members], years, entries: ledgerState.history.length }
+}
+
+function settleOrder(order: LedgerOrder): LedgerSettlement {
+  const members = ledgerState.members
+  if (!members.length) throw new Error('群组不能为空，请先在「群组」里添加成员')
+  if (order.payer < 0 || order.payer >= members.length) throw new Error('未选择支付者')
+  if (!order.lines.length) throw new Error('订单不能为空')
+
+  const costs = members.map(() => 0)
+  let totalRaw = 0
+  order.lines.forEach((line, index) => {
+    const price = Number(line.price)
+    if (line.price.trim() === '' || Number.isNaN(price)) throw new Error(`第 ${index + 1} 行价格不是数字`)
+    if (price < 0) throw new Error(`第 ${index + 1} 行价格不能为负`)
+    if (line.count < 0) throw new Error(`第 ${index + 1} 行数目不能为负`)
+    const shares = [...new Set(line.shares)].filter(at => at >= 0 && at < members.length)
+    if (!shares.length) throw new Error(`第 ${index + 1} 行还没有选择共享者`)
+    const lineTotal = price * line.count
+    totalRaw += lineTotal
+    shares.forEach(at => {
+      costs[at] += lineTotal / shares.length
+    })
+  })
+
+  const total = Math.round(totalRaw * 100) / 100
+  const payer = members[order.payer]
+  const rows: LedgerSettlement['rows'] = []
+  const lines: string[] = [`支付者：${payer}；总金额：${money(total)}`]
+  let others = 0
+  members.forEach((name, index) => {
+    if (index === order.payer) return
+    const amount = Math.round(costs[index] * 100) / 100
+    others += amount
+    rows.push({ member: name, amount: money(amount), payer: false })
+    lines.push(amount === 0 ? `${name} 无需支付` : `${name} 向 ${payer} 支付 ${money(amount)}`)
+  })
+  const self = Math.round((total - others) * 100) / 100
+  rows.push({ member: payer, amount: money(self), payer: true })
+  lines.push(self > 0 ? `${payer}（支付者）承担 ${money(self)}` : `${payer}（支付者）无需承担`)
+  return { payer, total: money(total), rows, text: lines.join('\n'), saved: 0 }
+}
+
+function ledgerStatistics(member: string, year: number): LedgerStats {
+  const years = ledgerData().years
+  const months = Array.from({ length: 12 }, () => '0.00')
+  const stats: LedgerStats = {
+    members: [...ledgerState.members],
+    years,
+    member: membersSafe(member),
+    year: year > 0 ? year : years[0] ?? 0,
+    months,
+    total: '0.00',
+    empty: true,
+  }
+  if (!ledgerState.members.length || !ledgerState.history.length || stats.year <= 0) return stats
+  const totals = Array.from({ length: 12 }, () => 0)
+  ledgerState.history.forEach(item => {
+    if (item.user !== stats.member) return
+    const [y, m] = item.date.split('-').map(Number)
+    if (y !== stats.year || m < 1 || m > 12) return
+    totals[m - 1] += Number(item.price)
+  })
+  stats.months = totals.map(money)
+  stats.total = money(totals.reduce((sum, value) => sum + value, 0))
+  stats.empty = false
+  return stats
+}
+
+function membersSafe(member: string): string {
+  if (ledgerState.members.includes(member)) return member
+  return ledgerState.members[0] ?? ''
+}
 
 function contentOf(path: string): string {
   return contents.get(path.toLowerCase()) ?? ''
@@ -545,4 +652,37 @@ export const mock = {
   setDirty(): void {},
   forceClose(): void {},
   quit(): void {},
+
+  getLedger(): LedgerData {
+    return ledgerData()
+  },
+  saveLedgerMembers(names: string[]): LedgerData {
+    const clean: string[] = []
+    const seen = new Set<string>()
+    for (const raw of names) {
+      const name = raw.trim()
+      if (!name) continue
+      if (seen.has(name)) throw new Error(`成员「${name}」重复`)
+      seen.add(name)
+      clean.push(name)
+    }
+    ledgerState.members = clean
+    return ledgerData()
+  },
+  settleLedgerOrder(order: LedgerOrder): LedgerSettlement {
+    return settleOrder(order)
+  },
+  saveLedgerSettlement(order: LedgerOrder): LedgerSettlement {
+    const result = settleOrder(order)
+    let saved = 0
+    for (const row of result.rows) {
+      if (Number(row.amount) <= 0) continue
+      ledgerState.history.push({ user: row.member, date: today(), price: row.amount })
+      saved += 1
+    }
+    return { ...result, saved }
+  },
+  ledgerStatistics(member: string, year: number): LedgerStats {
+    return ledgerStatistics(member, year)
+  },
 }

@@ -17,6 +17,7 @@ import (
 
 	"frost/internal/compute"
 	"frost/internal/dataset"
+	"frost/internal/ledger"
 	"frost/internal/model"
 	"frost/internal/num"
 	"frost/internal/order"
@@ -32,7 +33,10 @@ type App struct {
 
 	cfg      *settings.Manager
 	ord      *order.Store
+	led      *ledger.Store
 	bootWarn string
+
+	ledMu sync.Mutex
 
 	saveMu  sync.Mutex
 	dirty   atomic.Bool
@@ -54,6 +58,14 @@ func (a *App) startup(ctx context.Context) {
 		a.bootWarn = joinWarnings(a.bootWarn, "文件顺序不可用："+err.Error())
 	}
 	a.ord = ord
+	if led, err := ledger.Load(); err != nil {
+		a.bootWarn = joinWarnings(a.bootWarn, "分账数据不可用："+err.Error())
+	} else {
+		a.led = led
+		if led.Warning() != "" {
+			a.bootWarn = joinWarnings(a.bootWarn, led.Warning())
+		}
+	}
 }
 
 func (a *App) domReady(ctx context.Context) {
@@ -721,6 +733,47 @@ func (a *App) Quit() {
 // FolderName 返回目录的显示名，用于底栏。
 func (a *App) FolderName(folder string) string {
 	return filepath.Base(folder)
+}
+
+// ---------------------------------------------------------------- 分账
+
+// ledgerStore 惰性加载：测试与首次调用都不依赖 startup。
+func (a *App) ledgerStore() *ledger.Store {
+	a.ledMu.Lock()
+	defer a.ledMu.Unlock()
+	if a.led == nil {
+		store, err := ledger.Load()
+		if err != nil || store == nil {
+			store, _ = ledger.Open("")
+		}
+		a.led = store
+	}
+	return a.led
+}
+
+// GetLedger 返回成员名单与历史概览。
+func (a *App) GetLedger() model.LedgerData {
+	return a.ledgerStore().Data()
+}
+
+// SaveLedgerMembers 保存群组成员。
+func (a *App) SaveLedgerMembers(names []string) (model.LedgerData, error) {
+	return a.ledgerStore().SaveMembers(names)
+}
+
+// SettleLedgerOrder 只结算不写历史。
+func (a *App) SettleLedgerOrder(order model.LedgerOrder) (model.LedgerSettlement, error) {
+	return a.ledgerStore().Settle(order)
+}
+
+// SaveLedgerSettlement 结算并把每个人的应付追加进历史。
+func (a *App) SaveLedgerSettlement(order model.LedgerOrder) (model.LedgerSettlement, error) {
+	return a.ledgerStore().SaveSettlement(order)
+}
+
+// LedgerStatistics 汇总某成员某年的月度支出。
+func (a *App) LedgerStatistics(member string, year int) model.LedgerStats {
+	return a.ledgerStore().Statistics(member, year)
 }
 
 func (a *App) display() compute.Display {

@@ -1,0 +1,134 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+
+import { useLedger } from '../stores/ledger'
+import BaseModal from './BaseModal.vue'
+
+const ledger = useLedger()
+
+const settlement = computed(() => ledger.settlement)
+const saved = computed(() => (settlement.value?.saved ?? 0) > 0)
+</script>
+
+<template>
+  <BaseModal v-if="settlement" title="结算" wide @close="ledger.closeSettlement()">
+    <div class="summary">
+      <div class="cell">
+        <span class="label">支付者</span>
+        <span class="value">{{ settlement.payer }}</span>
+      </div>
+      <div class="cell">
+        <span class="label">总金额</span>
+        <span class="value money">¥{{ settlement.total }}</span>
+      </div>
+    </div>
+
+    <div class="table">
+      <div class="grid head">
+        <span>成员</span>
+        <span class="right">应付</span>
+      </div>
+      <div v-for="row in settlement.rows" :key="row.member" class="grid body-row">
+        <span class="member">
+          {{ row.member }}
+          <span v-if="row.payer" class="tag">支付者</span>
+        </span>
+        <span class="right money" :class="{ zero: row.amount === '0.00' }">
+          {{ row.amount === '0.00' ? '无需支付' : `¥${row.amount}` }}
+        </span>
+      </div>
+    </div>
+
+    <template #footer>
+      <button class="fr-btn" type="button" @click="ledger.closeSettlement()">关闭</button>
+      <button class="fr-btn primary" type="button" :disabled="saved || ledger.busy" @click="ledger.saveSettlement()">
+        {{ saved ? '已保存到历史' : '保存到历史' }}
+      </button>
+    </template>
+  </BaseModal>
+</template>
+
+<style scoped>
+.summary {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.cell {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--fr-border);
+  border-radius: 8px;
+  background: var(--fr-surface-alt);
+}
+
+.label {
+  color: var(--fr-muted);
+  font-size: 11.5px;
+}
+
+.value {
+  color: var(--fr-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.money {
+  font-variant-numeric: tabular-nums;
+}
+
+.table {
+  border: 1px solid var(--fr-border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 120px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  min-height: 32px;
+  font-size: 12.5px;
+}
+
+.head {
+  background: var(--fr-surface-alt);
+  color: var(--fr-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--fr-border);
+}
+
+.body-row + .body-row {
+  border-top: 1px solid var(--fr-border);
+}
+
+.member {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fr-text);
+}
+
+.tag {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--fr-primary-soft);
+  color: var(--fr-primary-dark);
+  font-size: 10.5px;
+}
+
+.right {
+  text-align: right;
+}
+
+.zero {
+  color: var(--fr-faint);
+}
+</style>

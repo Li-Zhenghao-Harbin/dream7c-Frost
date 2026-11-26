@@ -12,6 +12,7 @@ import DocTabs from './components/DocTabs.vue'
 import EditorPane from './components/EditorPane.vue'
 import FileSidebar from './components/FileSidebar.vue'
 import GenerateDialog from './components/GenerateDialog.vue'
+import GroupDialog from './components/GroupDialog.vue'
 import NewFolderDialog from './components/NewFolderDialog.vue'
 import OptionDialog from './components/OptionDialog.vue'
 import OutputPanel from './components/OutputPanel.vue'
@@ -19,14 +20,18 @@ import PropsPopover from './components/PropsPopover.vue'
 import RenameDialog from './components/RenameDialog.vue'
 import RibbonBar from './components/RibbonBar.vue'
 import SampleDialog from './components/SampleDialog.vue'
+import SettlementDialog from './components/SettlementDialog.vue'
+import StatsDialog from './components/StatsDialog.vue'
 import SolsticeDock from './components/SolsticeDock.vue'
 import StatusBar from './components/StatusBar.vue'
 import ToastHost from './components/ToastHost.vue'
+import { useLedger } from './stores/ledger'
 import { useUi } from './stores/ui'
 import { useWorkspace } from './stores/workspace'
 
 const ui = useUi()
 const workspace = useWorkspace()
+const ledger = useLedger()
 
 // 先按上次用的主题铺底，等 bootstrap 拿到设置后再以设置为准。
 restoreTheme()
@@ -248,6 +253,7 @@ onMounted(() => {
     fileDropReady = true
   }
   void workspace.bootstrap()
+  void ledger.load()
 })
 
 onBeforeUnmount(() => {
@@ -310,6 +316,9 @@ onBeforeUnmount(() => {
     <OptionDialog v-if="ui.settingsOpen" />
     <GenerateDialog v-if="ui.generateKind" />
     <SampleDialog v-if="ui.sampleOpen" />
+    <GroupDialog v-if="ledger.groupOpen" />
+    <SettlementDialog v-if="ledger.settlementOpen" />
+    <StatsDialog v-if="ledger.statsOpen" />
     <AboutDialog v-if="ui.aboutOpen" />
     <CloseGuardDialog v-if="ui.closeGuardOpen" @save="saveAllThenQuit" @discard="discardAndQuit" @cancel="ui.closeGuardOpen = false" />
     <ConfirmDialog />

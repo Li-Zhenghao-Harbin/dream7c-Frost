@@ -99,3 +99,62 @@ export interface GeneratePayload {
   cols: number
   square: boolean
 }
+
+// ---------------------------------------------------------------- 分账
+
+/** 订单表格里的一行；id 只用于渲染时定位，提交前会去掉。 */
+export interface LedgerLineDraft {
+  id: number
+  name: string
+  price: string
+  count: number
+  shares: number[]
+}
+
+export interface LedgerOrderDraft {
+  /** 支付者在群组成员里的下标；-1 表示还没选。 */
+  payer: number
+  lines: LedgerLineDraft[]
+}
+
+export interface LedgerLine {
+  name: string
+  price: string
+  count: number
+  shares: number[]
+}
+
+export interface LedgerOrder {
+  payer: number
+  lines: LedgerLine[]
+}
+
+export interface LedgerRow {
+  member: string
+  amount: string
+  payer: boolean
+}
+
+export interface LedgerSettlement {
+  payer: string
+  total: string
+  rows: LedgerRow[]
+  text: string
+  saved: number
+}
+
+export interface LedgerData {
+  members: string[]
+  years: number[]
+  entries: number
+}
+
+export interface LedgerStats {
+  members: string[]
+  years: number[]
+  member: string
+  year: number
+  months: string[]
+  total: string
+  empty: boolean
+}

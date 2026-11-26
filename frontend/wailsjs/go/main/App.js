@@ -66,8 +66,16 @@ export function GetBootstrap() {
   return window['go']['main']['App']['GetBootstrap']();
 }
 
+export function GetLedger() {
+  return window['go']['main']['App']['GetLedger']();
+}
+
 export function ImportFiles(arg1, arg2) {
   return window['go']['main']['App']['ImportFiles'](arg1, arg2);
+}
+
+export function LedgerStatistics(arg1, arg2) {
+  return window['go']['main']['App']['LedgerStatistics'](arg1, arg2);
 }
 
 export function ListFiles() {
@@ -134,6 +142,14 @@ export function SaveDocument(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['SaveDocument'](arg1, arg2, arg3, arg4);
 }
 
+export function SaveLedgerMembers(arg1) {
+  return window['go']['main']['App']['SaveLedgerMembers'](arg1);
+}
+
+export function SaveLedgerSettlement(arg1) {
+  return window['go']['main']['App']['SaveLedgerSettlement'](arg1);
+}
+
 export function SaveSettings(arg1) {
   return window['go']['main']['App']['SaveSettings'](arg1);
 }
@@ -152,6 +168,10 @@ export function SetFileOrder(arg1, arg2) {
 
 export function SetWindowTheme(arg1) {
   return window['go']['main']['App']['SetWindowTheme'](arg1);
+}
+
+export function SettleLedgerOrder(arg1) {
+  return window['go']['main']['App']['SettleLedgerOrder'](arg1);
 }
 
 export function TransformData(arg1) {
