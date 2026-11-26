@@ -4,6 +4,8 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { registerEditor } from '../composables/editorBridge'
 import { useUi } from '../stores/ui'
 import { useWorkspace } from '../stores/workspace'
+import FunctionSheet from './FunctionSheet.vue'
+import GeometrySheet from './GeometrySheet.vue'
 import OrderSheet from './OrderSheet.vue'
 
 const props = defineProps<{ pane: number }>()
@@ -186,6 +188,8 @@ onBeforeUnmount(() => {
     </div>
 
     <OrderSheet v-else-if="doc.kind === 'order'" :doc="doc" />
+    <GeometrySheet v-else-if="doc.kind === 'geometry'" :doc="doc" />
+    <FunctionSheet v-else-if="doc.kind === 'function'" :doc="doc" />
 
     <textarea
       v-else

@@ -6,11 +6,15 @@ import { askConfirm } from '../composables/confirm'
 import { restoreSelection, selectionOf } from '../composables/editorBridge'
 import { toast } from '../composables/toast'
 import { applyFileOrder, dirKey, dirPathKey } from '../fileTree'
+import { defaultGeometryDraft } from '../tools/geometry'
+import { defaultFunctionDraft } from '../tools/function'
 import type {
   ComputeResult,
   DocPayload,
   FileEntry,
+  FunctionDraft,
   GeneratePayload,
+  GeometryDraft,
   LedgerOrderDraft,
   Settings,
   TextStats,
@@ -26,15 +30,19 @@ interface Snapshot {
   end: number
 }
 
-export type DocKind = 'text' | 'order'
+export type DocKind = 'text' | 'order' | 'geometry' | 'function'
 
 export interface DocState {
   id: number
   name: string
-  /** 文本文档还是分账订单页；订单页没有路径、不写盘、不参与保存。 */
+  /** 文本文档，或分账订单页 / 几何页 / 函数页；工具页不写盘、不参与保存。 */
   kind: DocKind
-  /** 订单页的草稿数据；文本文档为 null。 */
+  /** 订单页的草稿数据；其它类型为 null。 */
   order: LedgerOrderDraft | null
+  /** 几何页的草稿数据；其它类型为 null。 */
+  geometry: GeometryDraft | null
+  /** 函数页的草稿数据；其它类型为 null。 */
+  curve: FunctionDraft | null
   /** 原文件扩展名（含点）；临时文档为空。 */
   ext: string
   path: string
@@ -85,6 +93,8 @@ function emptyDoc(): DocState {
     name: '',
     kind: 'text',
     order: null,
+    geometry: null,
+    curve: null,
     ext: '',
     path: '',
     content: '',
@@ -214,6 +224,8 @@ export const useWorkspace = defineStore('workspace', () => {
     doc.temp = temp
     doc.kind = 'text'
     doc.order = null
+    doc.geometry = null
+    doc.curve = null
     doc.history = [{ content: payload.content, start: 0, end: 0 }]
     doc.histIndex = 0
     doc.histTime = 0
@@ -235,13 +247,7 @@ export const useWorkspace = defineStore('workspace', () => {
   /** 订单页每次新开一份，名字按「订单 / 订单 2……」递增；群组留空，由用户在页内先选。 */
   function openOrderTab(pane?: number): DocState {
     const target = pane ?? active.value
-    const used = new Set(docs.value.map(doc => doc.name))
-    let name = '订单'
-    if (used.has(name)) {
-      let n = 2
-      while (used.has(`订单 ${n}`)) n += 1
-      name = `订单 ${n}`
-    }
+    const name = toolName('订单')
     const doc = mountDoc(
       target,
       { name, ext: '', path: '', content: '', encoding: '', size: 0, created: stamp(), modified: '' },
@@ -252,6 +258,38 @@ export const useWorkspace = defineStore('workspace', () => {
     addOrderLine(doc.order)
     attach(target)
     return doc
+  }
+
+  /** 工具页命名：「几何 / 几何 2……」，与订单页一致，重名自动编号。 */
+  function toolName(base: string): string {
+    const used = new Set(docs.value.map(doc => doc.name))
+    if (!used.has(base)) return base
+    let n = 2
+    while (used.has(`${base} ${n}`)) n += 1
+    return `${base} ${n}`
+  }
+
+  /** 几何 / 函数页：每次新开一份草稿，默认值由工具模块给出。 */
+  function openToolTab(kind: 'geometry' | 'function', base: string, pane?: number): DocState {
+    const target = pane ?? active.value
+    const doc = mountDoc(
+      target,
+      { name: toolName(base), ext: '', path: '', content: '', encoding: '', size: 0, created: stamp(), modified: '' },
+      true,
+    )
+    doc.kind = kind
+    if (kind === 'geometry') doc.geometry = defaultGeometryDraft()
+    else doc.curve = defaultFunctionDraft()
+    attach(target)
+    return doc
+  }
+
+  function openGeometryTab(pane?: number): DocState {
+    return openToolTab('geometry', '几何', pane)
+  }
+
+  function openFunctionTab(pane?: number): DocState {
+    return openToolTab('function', '函数', pane)
   }
 
   /** 订单页追加一行空数据；共享者留空，由用户显式选择。 */
@@ -1343,6 +1381,13 @@ export const useWorkspace = defineStore('workspace', () => {
     toast('已复制')
   }
 
+  /** 工具页（几何 / 函数）把结果贴到剪贴板，走同一个绑定。 */
+  async function copyText(text: string): Promise<void> {
+    if (!text) return
+    await api.setClipboardText(text)
+    toast('已复制')
+  }
+
   function clearOutput(): void {
     output.value = { label: '', text: '', kind: 'ok' }
   }
@@ -1431,6 +1476,8 @@ export const useWorkspace = defineStore('workspace', () => {
     openFile,
     openDocById,
     openOrderTab,
+    openGeometryTab,
+    openFunctionTab,
     addOrderLine,
     createNewFile,
     createFolder,
@@ -1478,6 +1525,7 @@ export const useWorkspace = defineStore('workspace', () => {
     transform,
     runScript,
     copyOutput,
+    copyText,
     clearOutput,
     applySettings,
     toggleWordWrap,

@@ -12,6 +12,14 @@ const state = computed(() =>
   doc.value.dirty ? { text: '未保存', kind: 'warn' } : { text: '已保存', kind: 'ok' },
 )
 
+/** 工具页的胶囊文案：订单 / 几何 / 函数；文本文档为空。 */
+const toolLabel = computed(() => {
+  if (doc.value.kind === 'order') return '订单'
+  if (doc.value.kind === 'geometry') return '几何'
+  if (doc.value.kind === 'function') return '函数'
+  return ''
+})
+
 const layouts: { key: Layout; label: string }[] = [
   { key: 'single', label: '单文档' },
   { key: 'horizontal', label: '横向分栏' },
@@ -37,7 +45,7 @@ function setLayout(next: Layout): void {
       <span>{{ doc.encoding || '—' }}</span>
       <span class="pill" :class="state.kind">{{ state.text }}</span>
     </template>
-    <span v-else-if="doc.name" class="pill ok">订单</span>
+    <span v-else-if="doc.name && toolLabel" class="pill ok">{{ toolLabel }}</span>
 
     <div class="seg" role="group" aria-label="文档布局">
       <button
@@ -79,7 +87,7 @@ function setLayout(next: Layout): void {
       自动换行
     </button>
     <button
-      v-if="doc.kind !== 'order'"
+      v-if="doc.kind === 'text'"
       class="chip props-toggle"
       :class="{ on: ui.propsOpen }"
       type="button"

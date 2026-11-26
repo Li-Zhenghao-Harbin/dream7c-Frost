@@ -122,6 +122,13 @@ const dataGroup = ref<DataGroup>('生成')
       </div>
     </template>
 
+    <template v-else-if="ui.ribbon === 'geometry'">
+      <div class="items">
+        <RibbonButton label="几何" @click="workspace.openGeometryTab()" />
+        <RibbonButton label="函数" @click="workspace.openFunctionTab()" />
+      </div>
+    </template>
+
     <template v-else-if="ui.ribbon === 'ledger'">
       <div class="items">
         <RibbonButton label="群组" @click="ledger.groupOpen = true" />

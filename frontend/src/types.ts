@@ -190,3 +190,21 @@ export interface LedgerStats {
   total: string
   empty: boolean
 }
+
+// ---------------------------------------------------------------- 几何 / 函数
+
+/** 几何页草稿：图形、方法、已知量；纯前端状态，不落盘。 */
+export interface GeometryDraft {
+  shape: string
+  method: string
+  inputs: Record<string, string>
+}
+
+/** 函数页草稿：函数类型、形态（原式 / |f(x)| / f(|x|)）、参数与求值点。 */
+export interface FunctionDraft {
+  type: string
+  abs: number
+  params: Record<string, string>
+  x: string
+}
+

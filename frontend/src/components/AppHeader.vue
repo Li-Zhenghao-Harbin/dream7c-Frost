@@ -9,6 +9,7 @@ const tabs: { key: RibbonTab; label: string }[] = [
   { key: 'edit', label: '编辑' },
   { key: 'formula', label: '公式' },
   { key: 'data', label: '数据' },
+  { key: 'geometry', label: '几何' },
   { key: 'ledger', label: '分账' },
 ]
 
