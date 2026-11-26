@@ -6,6 +6,8 @@ export interface ConfirmOptions {
   confirmText?: string
   cancelText?: string
   danger?: boolean
+  /** 不显示「取消」按钮：只能点右上角 × 放弃。 */
+  hideCancel?: boolean
 }
 
 interface ConfirmState extends ConfirmOptions {
@@ -20,6 +22,7 @@ export const confirmState = reactive<ConfirmState>({
   confirmText: '确认',
   cancelText: '取消',
   danger: false,
+  hideCancel: false,
   resolve: null,
 })
 
@@ -32,6 +35,7 @@ export function askConfirm(options: ConfirmOptions): Promise<boolean> {
   confirmState.confirmText = options.confirmText ?? '确认'
   confirmState.cancelText = options.cancelText ?? '取消'
   confirmState.danger = options.danger ?? false
+  confirmState.hideCancel = options.hideCancel ?? false
   confirmState.open = true
   return new Promise<boolean>(resolve => {
     confirmState.resolve = resolve

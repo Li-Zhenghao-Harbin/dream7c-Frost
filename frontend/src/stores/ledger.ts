@@ -1,18 +1,25 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
 import { api } from '../api'
 import { toast } from '../composables/toast'
-import type { LedgerData, LedgerOrder, LedgerOrderDraft, LedgerSettlement, LedgerStats } from '../types'
-import { useWorkspace, type DocState } from './workspace'
+import type {
+  LedgerData,
+  LedgerGroup,
+  LedgerOrder,
+  LedgerOrderDraft,
+  LedgerSettlement,
+  LedgerStats,
+} from '../types'
+import { useWorkspace } from './workspace'
 
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-/** 分账面板状态：群组成员、结算结果、统计筛选；组件不直接调绑定。 */
+/** 分账面板状态：群组、结算结果、统计筛选；组件不直接调绑定。 */
 export const useLedger = defineStore('ledger', () => {
-  const members = ref<string[]>([])
+  const groups = ref<LedgerGroup[]>([])
   const years = ref<number[]>([])
   const entries = ref(0)
   const loaded = ref(false)
@@ -27,14 +34,21 @@ export const useLedger = defineStore('ledger', () => {
   /** 结算弹窗里「保存到历史」要用同一份输入，避免保存时页面已被改过。 */
   let pending: LedgerOrder | null = null
 
+  const groupNames = computed(() => groups.value.map(group => group.name))
+
   function workspace() {
     return useWorkspace()
   }
 
   function apply(data: LedgerData): void {
-    members.value = data.members ?? []
+    groups.value = data.groups ?? []
     years.value = data.years ?? []
     entries.value = data.entries ?? 0
+  }
+
+  /** 某个群组的成员名单；群组不存在时返回空数组。 */
+  function membersOf(name: string): string[] {
+    return groups.value.find(group => group.name === name)?.members ?? []
   }
 
   async function load(force = false): Promise<void> {
@@ -48,13 +62,14 @@ export const useLedger = defineStore('ledger', () => {
   }
 
   /** 当前活动标签若是订单页就返回它，否则 null。 */
-  function orderDoc(): DocState | null {
+  function orderDoc() {
     const doc = workspace().activeDoc
     return doc.kind === 'order' && doc.order ? doc : null
   }
 
   function toOrder(draft: LedgerOrderDraft): LedgerOrder {
     return {
+      group: draft.group,
       payer: draft.payer,
       lines: draft.lines.map(line => ({
         name: line.name.trim(),
@@ -69,12 +84,13 @@ export const useLedger = defineStore('ledger', () => {
     workspace().openOrderTab()
   }
 
-  async function saveMembers(list: string[]): Promise<boolean> {
+  /** quiet 为真时静默保存（群组弹窗改一下就存，不弹提示）。 */
+  async function saveGroups(list: LedgerGroup[], quiet = false): Promise<boolean> {
     busy.value = true
     try {
-      apply(await api.saveLedgerMembers(list))
+      apply(await api.saveLedgerGroups(list))
       loaded.value = true
-      toast('群组已保存')
+      if (!quiet) toast('群组已保存')
       return true
     } catch (error) {
       toast(describeError(error), 'error')
@@ -118,17 +134,24 @@ export const useLedger = defineStore('ledger', () => {
     }
   }
 
-  async function refreshStats(member: string, year: number): Promise<void> {
+  async function refreshStats(member: string, group: string, year: number, month: number): Promise<void> {
     try {
-      stats.value = await api.ledgerStatistics(member, year)
+      stats.value = await api.ledgerStatistics(member, group, year, month)
     } catch (error) {
       toast(describeError(error), 'error')
     }
   }
 
+  /** 每次打开都重拉：结算后历史会变，缓存容易过期；筛选条件沿用上次，首次取最新年份。 */
   async function openStats(): Promise<void> {
     statsOpen.value = true
-    if (!stats.value) await refreshStats('', 0)
+    const current = stats.value
+    await refreshStats(
+      current?.member ?? '',
+      current?.group ?? '',
+      current ? current.year : years.value[0] ?? 0,
+      current?.month ?? 0,
+    )
   }
 
   function closeSettlement(): void {
@@ -137,7 +160,8 @@ export const useLedger = defineStore('ledger', () => {
   }
 
   return {
-    members,
+    groups,
+    groupNames,
     years,
     entries,
     loaded,
@@ -148,9 +172,10 @@ export const useLedger = defineStore('ledger', () => {
     statsOpen,
     stats,
     load,
+    membersOf,
     orderDoc,
     openOrder,
-    saveMembers,
+    saveGroups,
     settle,
     saveSettlement,
     refreshStats,

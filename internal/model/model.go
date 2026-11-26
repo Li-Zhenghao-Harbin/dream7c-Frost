@@ -103,8 +103,16 @@ type LedgerLine struct {
 	Shares []int  `json:"shares"`
 }
 
-// LedgerOrder 是一次结算的输入：支付者下标与全部行。
+// LedgerGroup 是一个群组：名称 + 自己的成员名单。
+type LedgerGroup struct {
+	Name    string   `json:"name"`
+	Members []string `json:"members"`
+}
+
+// LedgerOrder 是一次结算的输入：群组、支付者下标与全部行。
+// Payer 是群组成员里的下标，与全局成员无关。
 type LedgerOrder struct {
+	Group string       `json:"group"`
 	Payer int          `json:"payer"`
 	Lines []LedgerLine `json:"lines"`
 }
@@ -118,6 +126,7 @@ type LedgerRow struct {
 
 // LedgerSettlement 是结算结果：总金额、每人应付、可直接复制的文本、落盘条数。
 type LedgerSettlement struct {
+	Group string      `json:"group"`
 	Payer string      `json:"payer"`
 	Total string      `json:"total"`
 	Rows  []LedgerRow `json:"rows"`
@@ -125,20 +134,42 @@ type LedgerSettlement struct {
 	Saved int         `json:"saved"`
 }
 
-// LedgerData 是成员名单与历史概览。
+// LedgerData 是全部群组与历史概览。
 type LedgerData struct {
-	Members []string `json:"members"`
-	Years   []int    `json:"years"`
-	Entries int      `json:"entries"`
+	Groups  []LedgerGroup `json:"groups"`
+	Years   []int         `json:"years"`
+	Entries int           `json:"entries"`
 }
 
-// LedgerStats 是某成员某年的月度统计；Months 固定 12 项。
+// LedgerRecord 是统计明细里的一条历史记录。
+type LedgerRecord struct {
+	Date   string `json:"date"`
+	Member string `json:"member"`
+	Amount string `json:"amount"`
+}
+
+// LedgerSlice 是饼图里的一块：某个成员在当前筛选范围内的支出。
+type LedgerSlice struct {
+	Member string `json:"member"`
+	Amount string `json:"amount"`
+}
+
+// LedgerStats 是某成员某段时间的统计：Month 为 0 表示全年，此时 Days 为空。
+// Months 固定 12 项；Days 固定 31 项，只在选了月份时填充。
+// Group + Slices 是同一筛选口径下该群组各成员的分布，给饼图用。
 type LedgerStats struct {
-	Members []string `json:"members"`
-	Years   []int    `json:"years"`
-	Member  string   `json:"member"`
-	Year    int      `json:"year"`
-	Months  []string `json:"months"`
-	Total   string   `json:"total"`
-	Empty   bool     `json:"empty"`
+	Members    []string       `json:"members"`
+	Groups     []string       `json:"groups"`
+	Years      []int          `json:"years"`
+	Member     string         `json:"member"`
+	Group      string         `json:"group"`
+	Year       int            `json:"year"`
+	Month      int            `json:"month"`
+	Months     []string       `json:"months"`
+	Days       []string       `json:"days"`
+	Records    []LedgerRecord `json:"records"`
+	Slices     []LedgerSlice  `json:"slices"`
+	SliceTotal string         `json:"sliceTotal"`
+	Total      string         `json:"total"`
+	Empty      bool           `json:"empty"`
 }

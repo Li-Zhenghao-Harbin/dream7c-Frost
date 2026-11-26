@@ -232,7 +232,7 @@ export const useWorkspace = defineStore('workspace', () => {
     )
   }
 
-  /** 订单页每次新开一份，名字按「订单 / 订单 2……」递增。 */
+  /** 订单页每次新开一份，名字按「订单 / 订单 2……」递增；群组留空，由用户在页内先选。 */
   function openOrderTab(pane?: number): DocState {
     const target = pane ?? active.value
     const used = new Set(docs.value.map(doc => doc.name))
@@ -248,7 +248,7 @@ export const useWorkspace = defineStore('workspace', () => {
       true,
     )
     doc.kind = 'order'
-    doc.order = { payer: -1, lines: [] }
+    doc.order = { group: '', payer: -1, lines: [] }
     addOrderLine(doc.order)
     attach(target)
     return doc

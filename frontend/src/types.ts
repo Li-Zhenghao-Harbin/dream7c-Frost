@@ -111,7 +111,15 @@ export interface LedgerLineDraft {
   shares: number[]
 }
 
+/** 一个群组：名称 + 自己的成员名单。 */
+export interface LedgerGroup {
+  name: string
+  members: string[]
+}
+
 export interface LedgerOrderDraft {
+  /** 订单所属群组名；空串表示还没选。 */
+  group: string
   /** 支付者在群组成员里的下标；-1 表示还没选。 */
   payer: number
   lines: LedgerLineDraft[]
@@ -125,6 +133,7 @@ export interface LedgerLine {
 }
 
 export interface LedgerOrder {
+  group: string
   payer: number
   lines: LedgerLine[]
 }
@@ -136,6 +145,7 @@ export interface LedgerRow {
 }
 
 export interface LedgerSettlement {
+  group: string
   payer: string
   total: string
   rows: LedgerRow[]
@@ -144,17 +154,39 @@ export interface LedgerSettlement {
 }
 
 export interface LedgerData {
-  members: string[]
+  groups: LedgerGroup[]
   years: number[]
   entries: number
 }
 
+/** 统计明细里的一条历史记录。 */
+export interface LedgerRecord {
+  date: string
+  member: string
+  amount: string
+}
+
+/** month 为 0 表示全年（按月汇总）；选了月份时 days 才是按日汇总。 */
+/** 饼图的一块：某个成员在当前筛选范围内的支出。 */
+export interface LedgerSlice {
+  member: string
+  amount: string
+}
+
 export interface LedgerStats {
   members: string[]
+  groups: string[]
   years: number[]
   member: string
+  group: string
   year: number
+  month: number
   months: string[]
+  days: string[]
+  records: LedgerRecord[]
+  /** 当前群组各成员的支出分布，给饼图用；与明细同一年月口径。 */
+  slices: LedgerSlice[]
+  sliceTotal: string
   total: string
   empty: boolean
 }

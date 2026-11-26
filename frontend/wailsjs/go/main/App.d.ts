@@ -39,7 +39,7 @@ export function GetLedger():Promise<model.LedgerData>;
 
 export function ImportFiles(arg1:string,arg2:Array<string>):Promise<Array<model.FileEntry>>;
 
-export function LedgerStatistics(arg1:string,arg2:number):Promise<model.LedgerStats>;
+export function LedgerStatistics(arg1:string,arg2:string,arg3:number,arg4:number):Promise<model.LedgerStats>;
 
 export function ListFiles():Promise<Array<model.FileEntry>>;
 
@@ -73,7 +73,7 @@ export function SaveAs(arg1:string,arg2:string,arg3:string):Promise<model.Docume
 
 export function SaveDocument(arg1:string,arg2:string,arg3:string,arg4:string):Promise<model.Document>;
 
-export function SaveLedgerMembers(arg1:Array<string>):Promise<model.LedgerData>;
+export function SaveLedgerGroups(arg1:Array<model.LedgerGroup>):Promise<model.LedgerData>;
 
 export function SaveLedgerSettlement(arg1:model.LedgerOrder):Promise<model.LedgerSettlement>;
 

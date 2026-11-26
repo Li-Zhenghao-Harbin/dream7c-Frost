@@ -7,7 +7,9 @@ import { confirmState, resolveConfirm } from '../composables/confirm'
   <BaseModal v-if="confirmState.open" :title="confirmState.title" :esc="false" @close="resolveConfirm(false)">
     <p class="message">{{ confirmState.message }}</p>
     <template #footer>
-      <button class="fr-btn" type="button" @click="resolveConfirm(false)">{{ confirmState.cancelText }}</button>
+      <button v-if="!confirmState.hideCancel" class="fr-btn" type="button" @click="resolveConfirm(false)">
+        {{ confirmState.cancelText }}
+      </button>
       <button
         class="fr-btn"
         :class="confirmState.danger ? 'danger solid' : 'primary'"

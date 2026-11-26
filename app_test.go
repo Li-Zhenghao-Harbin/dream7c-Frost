@@ -234,16 +234,21 @@ func TestImportFilesIntoSubfolder(t *testing.T) {
 	}
 }
 
-// 分账绑定：成员落盘、结算、历史与统计都走配置目录，不碰工作目录。
+// 分账绑定：群组落盘、结算、历史与统计都走配置目录，不碰工作目录。
 func TestLedgerBindings(t *testing.T) {
 	a, _ := newTestApp(t)
-	if _, err := a.SaveLedgerMembers([]string{"张三", "李四", "王五"}); err != nil {
+	groups := []model.LedgerGroup{
+		{Name: "家", Members: []string{"张三", "李四", "王五"}},
+		{Name: "同事", Members: []string{"赵六"}},
+	}
+	if _, err := a.SaveLedgerGroups(groups); err != nil {
 		t.Fatal(err)
 	}
-	if got := a.GetLedger().Members; len(got) != 3 || got[0] != "张三" {
-		t.Fatalf("成员 = %+v", got)
+	if got := a.GetLedger().Groups; len(got) != 2 || got[0].Name != "家" || len(got[0].Members) != 3 {
+		t.Fatalf("群组 = %+v", got)
 	}
 	order := model.LedgerOrder{
+		Group: "家",
 		Payer: 0,
 		Lines: []model.LedgerLine{{Name: "火锅", Price: "100", Count: 1, Shares: []int{0, 1, 2}}},
 	}
@@ -264,9 +269,12 @@ func TestLedgerBindings(t *testing.T) {
 	if entries := a.GetLedger().Entries; entries != 3 {
 		t.Fatalf("历史条数 = %d", entries)
 	}
-	stats := a.LedgerStatistics("李四", a.GetLedger().Years[0])
-	if stats.Empty || stats.Total != "33.33" {
+	stats := a.LedgerStatistics("李四", "家", a.GetLedger().Years[0], 0)
+	if stats.Empty || stats.Total != "33.33" || len(stats.Records) != 1 {
 		t.Fatalf("统计 = %+v", stats)
+	}
+	if got := a.LedgerStatistics("李四", "家", a.GetLedger().Years[0], 0).Members; len(got) != 4 {
+		t.Fatalf("成员并集 = %+v", got)
 	}
 	if _, err := os.Stat(filepath.Join(os.Getenv("APPDATA"), "dream7c Frost", "ledger.json")); err != nil {
 		t.Fatalf("ledger.json 没有落盘: %v", err)

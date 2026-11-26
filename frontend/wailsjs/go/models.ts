@@ -286,8 +286,22 @@ export namespace model {
 	    }
 	}
 	
-	export class LedgerData {
+	export class LedgerGroup {
+	    name: string;
 	    members: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new LedgerGroup(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.members = source["members"];
+	    }
+	}
+	export class LedgerData {
+	    groups: LedgerGroup[];
 	    years: number[];
 	    entries: number;
 	
@@ -297,11 +311,30 @@ export namespace model {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.members = source["members"];
+	        this.groups = this.convertValues(source["groups"], LedgerGroup);
 	        this.years = source["years"];
 	        this.entries = source["entries"];
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
+	
 	export class LedgerLine {
 	    name: string;
 	    price: string;
@@ -321,6 +354,7 @@ export namespace model {
 	    }
 	}
 	export class LedgerOrder {
+	    group: string;
 	    payer: number;
 	    lines: LedgerLine[];
 	
@@ -330,6 +364,7 @@ export namespace model {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.group = source["group"];
 	        this.payer = source["payer"];
 	        this.lines = this.convertValues(source["lines"], LedgerLine);
 	    }
@@ -352,6 +387,22 @@ export namespace model {
 		    return a;
 		}
 	}
+	export class LedgerRecord {
+	    date: string;
+	    member: string;
+	    amount: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LedgerRecord(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.date = source["date"];
+	        this.member = source["member"];
+	        this.amount = source["amount"];
+	    }
+	}
 	export class LedgerRow {
 	    member: string;
 	    amount: string;
@@ -369,6 +420,7 @@ export namespace model {
 	    }
 	}
 	export class LedgerSettlement {
+	    group: string;
 	    payer: string;
 	    total: string;
 	    rows: LedgerRow[];
@@ -381,6 +433,7 @@ export namespace model {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.group = source["group"];
 	        this.payer = source["payer"];
 	        this.total = source["total"];
 	        this.rows = this.convertValues(source["rows"], LedgerRow);
@@ -406,12 +459,33 @@ export namespace model {
 		    return a;
 		}
 	}
+	export class LedgerSlice {
+	    member: string;
+	    amount: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LedgerSlice(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.member = source["member"];
+	        this.amount = source["amount"];
+	    }
+	}
 	export class LedgerStats {
 	    members: string[];
+	    groups: string[];
 	    years: number[];
 	    member: string;
+	    group: string;
 	    year: number;
+	    month: number;
 	    months: string[];
+	    days: string[];
+	    records: LedgerRecord[];
+	    slices: LedgerSlice[];
+	    sliceTotal: string;
 	    total: string;
 	    empty: boolean;
 	
@@ -422,13 +496,38 @@ export namespace model {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.members = source["members"];
+	        this.groups = source["groups"];
 	        this.years = source["years"];
 	        this.member = source["member"];
+	        this.group = source["group"];
 	        this.year = source["year"];
+	        this.month = source["month"];
 	        this.months = source["months"];
+	        this.days = source["days"];
+	        this.records = this.convertValues(source["records"], LedgerRecord);
+	        this.slices = this.convertValues(source["slices"], LedgerSlice);
+	        this.sliceTotal = source["sliceTotal"];
 	        this.total = source["total"];
 	        this.empty = source["empty"];
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	
 	export class SolsticeStep {

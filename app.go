@@ -756,9 +756,9 @@ func (a *App) GetLedger() model.LedgerData {
 	return a.ledgerStore().Data()
 }
 
-// SaveLedgerMembers 保存群组成员。
-func (a *App) SaveLedgerMembers(names []string) (model.LedgerData, error) {
-	return a.ledgerStore().SaveMembers(names)
+// SaveLedgerGroups 保存全部群组（名称 + 各自成员）。
+func (a *App) SaveLedgerGroups(groups []model.LedgerGroup) (model.LedgerData, error) {
+	return a.ledgerStore().SaveGroups(groups)
 }
 
 // SettleLedgerOrder 只结算不写历史。
@@ -771,9 +771,10 @@ func (a *App) SaveLedgerSettlement(order model.LedgerOrder) (model.LedgerSettlem
 	return a.ledgerStore().SaveSettlement(order)
 }
 
-// LedgerStatistics 汇总某成员某年的月度支出。
-func (a *App) LedgerStatistics(member string, year int) model.LedgerStats {
-	return a.ledgerStore().Statistics(member, year)
+// LedgerStatistics 汇总某成员某年（month 为 0 表示全年）的支出明细，
+// 同时给出某群组各成员的分布（饼图用）。
+func (a *App) LedgerStatistics(member, group string, year, month int) model.LedgerStats {
+	return a.ledgerStore().Statistics(member, group, year, month)
 }
 
 func (a *App) display() compute.Display {

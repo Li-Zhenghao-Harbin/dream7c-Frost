@@ -11,6 +11,7 @@ import type {
   FileEntry,
   GeneratePayload,
   LedgerData,
+  LedgerGroup,
   LedgerOrder,
   LedgerSettlement,
   LedgerStats,
@@ -208,8 +209,10 @@ export const api = {
     return isDesktop ? invoke(() => bind.GetLedger()) : pick(mock.getLedger())
   },
 
-  saveLedgerMembers(names: string[]): Promise<LedgerData> {
-    return isDesktop ? invoke(() => bind.SaveLedgerMembers(names)) : pick(mock.saveLedgerMembers(names))
+  saveLedgerGroups(groups: LedgerGroup[]): Promise<LedgerData> {
+    return isDesktop
+      ? invoke(() => bind.SaveLedgerGroups(groups.map(group => bindModel.LedgerGroup.createFrom(group))))
+      : pick(mock.saveLedgerGroups(groups))
   },
 
   settleLedgerOrder(order: LedgerOrder): Promise<LedgerSettlement> {
@@ -224,9 +227,9 @@ export const api = {
       : pick(mock.saveLedgerSettlement(order))
   },
 
-  ledgerStatistics(member: string, year: number): Promise<LedgerStats> {
+  ledgerStatistics(member: string, group: string, year: number, month: number): Promise<LedgerStats> {
     return isDesktop
-      ? invoke(() => bind.LedgerStatistics(member, year))
-      : pick(mock.ledgerStatistics(member, year))
+      ? invoke(() => bind.LedgerStatistics(member, group, year, month))
+      : pick(mock.ledgerStatistics(member, group, year, month))
   },
 }

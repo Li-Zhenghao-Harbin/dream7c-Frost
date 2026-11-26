@@ -50,7 +50,6 @@ function confirm(): void {
     </ul>
 
     <template #footer>
-      <button class="fr-btn" type="button" @click="emit('close')">取消</button>
       <button class="fr-btn primary" type="button" @click="confirm">确定</button>
     </template>
   </BaseModal>

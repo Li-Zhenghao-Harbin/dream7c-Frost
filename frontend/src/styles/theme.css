@@ -43,6 +43,16 @@
   --fr-scroll-thumb-hover: #b9c6da;
   --fr-on-primary: #ffffff;
 
+  /* 统计图配色：同一族蓝灰，避开红绿以免被读成涨跌 */
+  --fr-chart-1: #2563eb;
+  --fr-chart-2: #60a5fa;
+  --fr-chart-3: #38bdf8;
+  --fr-chart-4: #88abda;
+  --fr-chart-5: #6366f1;
+  --fr-chart-6: #94a3b8;
+  --fr-chart-7: #0ea5e9;
+  --fr-chart-8: #a5b4fc;
+
   --fr-radius: 12px;
   --fr-radius-sm: 8px;
   --fr-shadow: 0 1px 3px rgba(15, 23, 42, .06);
@@ -91,6 +101,15 @@ html[data-theme='dark'] {
   --fr-scroll-thumb: #363d4b;
   --fr-scroll-thumb-hover: #48505f;
   --fr-on-primary: #ffffff;
+
+  --fr-chart-1: #6b9bf5;
+  --fr-chart-2: #93c5fd;
+  --fr-chart-3: #38bdf8;
+  --fr-chart-4: #a8c4ff;
+  --fr-chart-5: #818cf8;
+  --fr-chart-6: #98a2b3;
+  --fr-chart-7: #22d3ee;
+  --fr-chart-8: #c7d2fe;
 
   --fr-shadow: 0 1px 3px rgba(0, 0, 0, .5);
   --fr-shadow-lg: 0 18px 50px rgba(0, 0, 0, .55);

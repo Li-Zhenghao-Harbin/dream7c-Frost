@@ -14,19 +14,23 @@ const saved = computed(() => (settlement.value?.saved ?? 0) > 0)
   <BaseModal v-if="settlement" title="结算" wide @close="ledger.closeSettlement()">
     <div class="summary">
       <div class="cell">
+        <span class="label">群组</span>
+        <span class="value">{{ settlement.group }}</span>
+      </div>
+      <div class="cell">
         <span class="label">支付者</span>
         <span class="value">{{ settlement.payer }}</span>
       </div>
       <div class="cell">
         <span class="label">总金额</span>
-        <span class="value money">¥{{ settlement.total }}</span>
+        <span class="value money">{{ settlement.total }}</span>
       </div>
     </div>
 
     <div class="table">
       <div class="grid head">
         <span>成员</span>
-        <span class="right">应付</span>
+        <span>应付</span>
       </div>
       <div v-for="row in settlement.rows" :key="row.member" class="grid body-row">
         <span class="member">
@@ -34,13 +38,12 @@ const saved = computed(() => (settlement.value?.saved ?? 0) > 0)
           <span v-if="row.payer" class="tag">支付者</span>
         </span>
         <span class="right money" :class="{ zero: row.amount === '0.00' }">
-          {{ row.amount === '0.00' ? '无需支付' : `¥${row.amount}` }}
+          {{ row.amount === '0.00' ? '无需支付' : row.amount }}
         </span>
       </div>
     </div>
 
     <template #footer>
-      <button class="fr-btn" type="button" @click="ledger.closeSettlement()">关闭</button>
       <button class="fr-btn primary" type="button" :disabled="saved || ledger.busy" @click="ledger.saveSettlement()">
         {{ saved ? '已保存到历史' : '保存到历史' }}
       </button>
@@ -99,6 +102,7 @@ const saved = computed(() => (settlement.value?.saved ?? 0) > 0)
 
 .head {
   background: var(--fr-surface-alt);
+  text-align: left;
   color: var(--fr-muted);
   font-size: 11.5px;
   font-weight: 600;

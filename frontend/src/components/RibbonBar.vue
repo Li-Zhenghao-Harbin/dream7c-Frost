@@ -125,7 +125,7 @@ const dataGroup = ref<DataGroup>('生成')
     <template v-else-if="ui.ribbon === 'ledger'">
       <div class="items">
         <RibbonButton label="群组" @click="ledger.groupOpen = true" />
-        <RibbonButton label="订单" @click="ledger.openOrder()" />
+        <RibbonButton label="新建订单" @click="ledger.openOrder()" />
         <RibbonButton label="结算" :disabled="!hasOrder" @click="ledger.settle()" />
         <RibbonButton label="统计" @click="ledger.openStats()" />
       </div>
