@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /**
  * 函数页：选函数与形态，左边参数/求值/性质三组列表，右边图象随输入实时重画。
- * 参数变化不再需要点「绘图」，`computed` 直接把新参数喂给采样。
+ * 参数全部留空由用户填写，没填齐时不画曲线、也不给性质，只提示还缺什么。
  */
 import { computed } from 'vue'
 
+import { useSplitWidth } from '../composables/drag'
 import { useWorkspace, type DocState } from '../stores/workspace'
 import { fmt } from '../tools/geometry'
 import {
@@ -14,6 +15,7 @@ import {
   evalAt,
   findFunc,
   FUNCS,
+  missingFields,
   modelOf,
   validateFunction,
 } from '../tools/function'
@@ -22,18 +24,22 @@ import FunctionPlot from './FunctionPlot.vue'
 const props = defineProps<{ doc: DocState }>()
 
 const workspace = useWorkspace()
+const { width: colWidth, onDown } = useSplitWidth('frost.funcColWidth', 320)
 
 const draft = computed(() => props.doc.curve)
 const def = computed(() => findFunc(draft.value?.type ?? 'linear'))
 const model = computed(() => modelOf(draft.value ?? defaultFunctionDraft()))
-const error = computed(() => validateFunction(model.value))
-const rows = computed(() => describeFunction(model.value))
+const missing = computed(() => (draft.value ? missingFields(draft.value) : []))
+const ready = computed(() => missing.value.length === 0)
+const error = computed(() => (ready.value ? validateFunction(model.value) : ''))
+const rows = computed(() => (ready.value && !error.value ? describeFunction(model.value) : []))
 
 const evaluated = computed(() => {
   const raw = (draft.value?.x ?? '').trim()
   if (!raw) return '—'
   const x = Number(raw)
   if (!Number.isFinite(x)) return '输入有误'
+  if (!ready.value || error.value) return '—'
   const y = evalAt(model.value, x)
   if (!Number.isFinite(y)) return '无定义'
   return fmt(y, 4)
@@ -43,7 +49,7 @@ function setType(event: Event): void {
   if (!draft.value) return
   const next = findFunc((event.target as HTMLSelectElement).value)
   draft.value.type = next.key
-  draft.value.params = { ...next.defaults }
+  draft.value.params = {}
   if (!next.abs) draft.value.abs = 0
 }
 
@@ -54,14 +60,14 @@ function setAbs(event: Event): void {
 
 function reset(): void {
   if (!draft.value) return
-  draft.value.params = { ...def.value.defaults }
-  draft.value.abs = 0
+  draft.value.params = {}
+  draft.value.x = ''
 }
 
 async function copyResult(): Promise<void> {
+  if (!rows.value.length) return
   const lines = rows.value.map(row => `${row.label}：${row.value}`)
-  if (draft.value?.x?.trim()) lines.push(`f(${draft.value.x}) = ${evaluated.value}`)
-  if (error.value) lines.push(`提示：${error.value}`)
+  if (draft.value?.x?.trim() && evaluated.value !== '—') lines.push(`f(${draft.value.x}) = ${evaluated.value}`)
   await workspace.copyText(lines.join('\n'))
 }
 </script>
@@ -81,13 +87,10 @@ async function copyResult(): Promise<void> {
           <option v-for="mode in ABS_MODES" :key="mode.value" :value="mode.value">{{ mode.label }}</option>
         </select>
       </label>
-      <span class="spacer" />
-      <button class="fr-btn small" type="button" @click="copyResult">复制结果</button>
-      <button class="fr-btn small" type="button" @click="reset">重置</button>
     </div>
 
     <div class="body">
-      <div class="col">
+      <div class="col" :style="{ width: `${colWidth}px` }">
         <section class="block">
           <h3>参数</h3>
           <div class="rows">
@@ -95,6 +98,9 @@ async function copyResult(): Promise<void> {
               <span class="key">{{ field.label }}</span>
               <input v-model="draft.params[field.key]" class="cell" type="text" inputmode="decimal" />
             </label>
+          </div>
+          <div class="foot">
+            <button class="fr-btn small" type="button" @click="reset">重置</button>
           </div>
         </section>
 
@@ -114,17 +120,23 @@ async function copyResult(): Promise<void> {
 
         <section class="block">
           <h3>性质</h3>
-          <p v-if="error" class="error">{{ error }}</p>
+          <p v-if="!ready" class="hint">填写参数后显示性质</p>
+          <p v-else-if="error" class="error">{{ error }}</p>
           <div v-else class="rows">
             <div v-for="row in rows" :key="row.label" class="row static tall">
               <span class="key">{{ row.label }}</span>
               <span class="val wrap">{{ row.value }}</span>
             </div>
           </div>
+          <div class="foot">
+            <button class="fr-btn small" type="button" :disabled="!rows.length" @click="copyResult">复制结果</button>
+          </div>
         </section>
       </div>
 
-      <FunctionPlot :model="model" :error="error" />
+      <div class="split" role="separator" aria-orientation="vertical" @mousedown="onDown" />
+
+      <FunctionPlot :model="model" :error="error || (ready ? '' : 'missing')" />
     </div>
   </div>
 </template>
@@ -163,10 +175,6 @@ async function copyResult(): Promise<void> {
   min-width: 138px;
 }
 
-.spacer {
-  flex: 1;
-}
-
 .small {
   height: 26px;
   padding: 0 11px;
@@ -177,16 +185,16 @@ async function copyResult(): Promise<void> {
   display: flex;
   flex: 1;
   min-height: 0;
-  gap: 16px;
-  padding: 10px 16px 14px;
+  gap: 0;
+  padding: 10px 12px 14px 16px;
 }
 
 .col {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  width: 320px;
   flex: 0 0 auto;
+  min-width: 0;
   overflow: auto;
 }
 
@@ -204,7 +212,7 @@ async function copyResult(): Promise<void> {
 
 .row {
   display: grid;
-  grid-template-columns: 110px 1fr;
+  grid-template-columns: 96px 1fr;
   align-items: center;
   gap: 8px;
   min-height: 30px;
@@ -242,6 +250,13 @@ async function copyResult(): Promise<void> {
   word-break: break-word;
 }
 
+/* 按钮贴在所属列表右下方，与列表右缘对齐 */
+.foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 8px;
+}
+
 .cell {
   height: 26px;
   padding: 0 8px;
@@ -266,6 +281,12 @@ async function copyResult(): Promise<void> {
   box-shadow: 0 0 0 3px var(--fr-primary-ring);
 }
 
+.hint {
+  margin: 8px 2px 0;
+  color: var(--fr-faint);
+  font-size: 12px;
+}
+
 .error {
   margin: 8px 0 0;
   padding: 8px 10px;
@@ -274,5 +295,18 @@ async function copyResult(): Promise<void> {
   background: var(--fr-danger-soft);
   color: var(--fr-danger);
   font-size: 12px;
+}
+
+/* 左右两栏的拖拽接缝：整条透明，hover 才显色 */
+.split {
+  flex: 0 0 9px;
+  margin: 0 4px;
+  border-radius: 5px;
+  cursor: col-resize;
+  transition: background .12s;
+}
+
+.split:hover {
+  background: var(--fr-primary-ring);
 }
 </style>

@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 
 import { EventsOn, OnFileDrop, OnFileDropOff } from '../wailsjs/runtime/runtime'
 import { api, isDesktop } from './api'
+import { beginDrag, clamp } from './composables/drag'
 import { applyTheme, normalizeTheme, restoreTheme } from './composables/theme'
 import AboutDialog from './components/AboutDialog.vue'
 import AppHeader from './components/AppHeader.vue'
@@ -44,22 +45,6 @@ const splitStyle = computed(() => {
   const ratio = Math.min(80, Math.max(20, ui.splitRatio))
   return [{ flex: `0 0 calc(${ratio}% - 3px)` }, { flex: '1 1 0' }]
 })
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value))
-}
-
-function beginDrag(onMove: (event: MouseEvent) => void): void {
-  document.body.classList.add('dragging')
-  const move = (event: MouseEvent) => onMove(event)
-  const stop = () => {
-    document.body.classList.remove('dragging')
-    window.removeEventListener('mousemove', move)
-    window.removeEventListener('mouseup', stop)
-  }
-  window.addEventListener('mousemove', move)
-  window.addEventListener('mouseup', stop)
-}
 
 function dragSidebar(event: MouseEvent): void {
   event.preventDefault()

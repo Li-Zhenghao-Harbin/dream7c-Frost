@@ -19,7 +19,6 @@ export interface FuncDef {
   key: FuncKey
   label: string
   fields: FuncField[]
-  defaults: Record<string, string>
   /** 是否提供 |f(x)| / f(|x|) 两种形态（与原版一致：只有一次、二次、指数、对数、反比例有）。 */
   abs: boolean
 }
@@ -44,7 +43,6 @@ export const FUNCS: FuncDef[] = [
       { key: 'k', label: 'k' },
       { key: 'b', label: 'b' },
     ],
-    defaults: { k: '1', b: '0' },
     abs: true,
   },
   {
@@ -55,7 +53,6 @@ export const FUNCS: FuncDef[] = [
       { key: 'b', label: 'b' },
       { key: 'c', label: 'c' },
     ],
-    defaults: { a: '1', b: '0', c: '-2' },
     abs: true,
   },
   {
@@ -67,7 +64,6 @@ export const FUNCS: FuncDef[] = [
       { key: 'p', label: 'Φ' },
       { key: 'm', label: 'M' },
     ],
-    defaults: { A: '1', w: '1', p: '0', m: '0' },
     abs: false,
   },
   {
@@ -79,7 +75,6 @@ export const FUNCS: FuncDef[] = [
       { key: 'p', label: 'Φ' },
       { key: 'm', label: 'M' },
     ],
-    defaults: { A: '1', w: '1', p: '0', m: '0' },
     abs: false,
   },
   {
@@ -91,7 +86,6 @@ export const FUNCS: FuncDef[] = [
       { key: 'p', label: 'Φ' },
       { key: 'm', label: 'M' },
     ],
-    defaults: { A: '1', w: '1', p: '0', m: '0' },
     abs: false,
   },
   {
@@ -101,7 +95,6 @@ export const FUNCS: FuncDef[] = [
       { key: 'a', label: 'a' },
       { key: 'm', label: 'M' },
     ],
-    defaults: { a: '2', m: '0' },
     abs: true,
   },
   {
@@ -111,7 +104,6 @@ export const FUNCS: FuncDef[] = [
       { key: 'a', label: '底数 a' },
       { key: 'm', label: 'M' },
     ],
-    defaults: { a: '2', m: '0' },
     abs: true,
   },
   {
@@ -122,7 +114,6 @@ export const FUNCS: FuncDef[] = [
       { key: 'a', label: 'a' },
       { key: 'm', label: 'M' },
     ],
-    defaults: { k: '6', a: '0', m: '0' },
     abs: true,
   },
 ]
@@ -137,21 +128,26 @@ export function findFunc(key: string): FuncDef {
   return FUNCS.find(item => item.key === key) ?? FUNCS[0]
 }
 
+/** 新建函数页时的草稿：只定函数类型，参数与求值点全部留空由用户填写。 */
 export function defaultFunctionDraft(): FunctionDraft {
-  const def = FUNCS[0]
-  return { type: def.key, abs: 0, params: { ...def.defaults }, x: '1' }
+  return { type: FUNCS[0].key, abs: 0, params: {}, x: '' }
 }
 
-/** 把草稿里的字符串参数读成数字，缺省回落到该函数的默认值。 */
+/** 把草稿里的字符串参数读成数字；没填或不是数字的留 NaN，由页面提示。 */
 export function paramsOf(draft: FunctionDraft): Record<string, number> {
   const def = findFunc(draft.type)
   const out: Record<string, number> = {}
   for (const field of def.fields) {
-    const raw = (draft.params?.[field.key] ?? def.defaults[field.key] ?? '').trim()
-    const parsed = Number(raw)
-    out[field.key] = Number.isFinite(parsed) ? parsed : Number(def.defaults[field.key] ?? 0)
+    const raw = (draft.params?.[field.key] ?? '').trim()
+    out[field.key] = raw ? Number(raw) : NaN
   }
   return out
+}
+
+/** 还没填的参数标签；返回空数组表示参数齐了。 */
+export function missingFields(draft: FunctionDraft): string[] {
+  const def = findFunc(draft.type)
+  return def.fields.filter(field => !(draft.params?.[field.key] ?? '').trim()).map(field => field.label)
 }
 
 export function modelOf(draft: FunctionDraft): FuncModel {

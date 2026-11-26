@@ -9,15 +9,18 @@ import type { GeometryDraft } from '../types'
 
 export interface GeoField {
   key: string
+  /** 左侧「已知」列表里的名称。 */
   label: string
+  /** 示意图上标注用的符号，也是 `figureNotes` 的键。 */
+  symbol: string
+  /** 角度量：标注时补「∠」与「°」。 */
+  deg?: boolean
 }
 
 export interface GeoMethod {
   key: string
   label: string
   fields: GeoField[]
-  /** 切换到这个方法时输入框的初值，保证一打开就有图可看。 */
-  defaults: Record<string, string>
 }
 
 export type FigureFamily =
@@ -73,10 +76,11 @@ export function fmt(value: number, digits = 4): string {
   return String(fixed)
 }
 
-function field(key: string, label: string): GeoField {
-  return { key, label }
+function field(key: string, label: string, symbol: string, deg = false): GeoField {
+  return { key, label, symbol, deg }
 }
 
+/** 每个方法只登记要用户填的已知量；不给默认值，图与结果都由输入决定。 */
 export const SHAPES: GeoShape[] = [
   {
     key: 'triangle',
@@ -86,20 +90,17 @@ export const SHAPES: GeoShape[] = [
       {
         key: 'sss',
         label: '边-边-边',
-        fields: [field('a', '边 a'), field('b', '边 b'), field('c', '边 c')],
-        defaults: { a: '3', b: '4', c: '5' },
+        fields: [field('a', '边 a', 'a'), field('b', '边 b', 'b'), field('c', '边 c', 'c')],
       },
       {
         key: 'sas',
         label: '边-角-边',
-        fields: [field('a', '边 a'), field('b', '角 B（°）'), field('c', '边 c')],
-        defaults: { a: '4', b: '60', c: '6' },
+        fields: [field('a', '边 a', 'a'), field('b', '角 B（°）', 'B', true), field('c', '边 c', 'c')],
       },
       {
         key: 'asa',
         label: '角-边-角',
-        fields: [field('a', '角 A（°）'), field('b', '边 b'), field('c', '角 C（°）')],
-        defaults: { a: '50', b: '5', c: '70' },
+        fields: [field('a', '角 A（°）', 'A', true), field('b', '边 b', 'b'), field('c', '角 C（°）', 'C', true)],
       },
     ],
   },
@@ -111,14 +112,12 @@ export const SHAPES: GeoShape[] = [
       {
         key: 'legs',
         label: '直角边-直角边',
-        fields: [field('a', '直角边 a'), field('b', '直角边 b')],
-        defaults: { a: '3', b: '4' },
+        fields: [field('a', '直角边 a', 'a'), field('b', '直角边 b', 'b')],
       },
       {
         key: 'legHyp',
         label: '直角边-斜边',
-        fields: [field('a', '直角边 a'), field('b', '斜边 c')],
-        defaults: { a: '3', b: '5' },
+        fields: [field('a', '直角边 a', 'a'), field('b', '斜边 c', 'c')],
       },
     ],
   },
@@ -130,20 +129,17 @@ export const SHAPES: GeoShape[] = [
       {
         key: 'side',
         label: '边',
-        fields: [field('a', '边 a')],
-        defaults: { a: '6' },
+        fields: [field('a', '边 a', 'a')],
       },
       {
         key: 'inradius',
         label: '内切圆半径',
-        fields: [field('a', '内切圆半径 r')],
-        defaults: { a: '2' },
+        fields: [field('a', '内切圆半径 r', 'r')],
       },
       {
         key: 'circumradius',
         label: '外接圆半径',
-        fields: [field('a', '外接圆半径 R')],
-        defaults: { a: '4' },
+        fields: [field('a', '外接圆半径 R', 'R')],
       },
     ],
   },
@@ -155,14 +151,12 @@ export const SHAPES: GeoShape[] = [
       {
         key: 'ab',
         label: '边-边',
-        fields: [field('a', '边 a'), field('b', '边 b')],
-        defaults: { a: '5', b: '3' },
+        fields: [field('a', '边 a', 'a'), field('b', '边 b', 'b')],
       },
       {
         key: 'adiag',
         label: '边-对角线',
-        fields: [field('a', '边 a'), field('b', '对角线 d')],
-        defaults: { a: '3', b: '5' },
+        fields: [field('a', '边 a', 'a'), field('b', '对角线 d', 'd')],
       },
     ],
   },
@@ -174,14 +168,12 @@ export const SHAPES: GeoShape[] = [
       {
         key: 'ah',
         label: '边-高',
-        fields: [field('a', '边 a'), field('b', '高 h')],
-        defaults: { a: '5', b: '4' },
+        fields: [field('a', '边 a', 'a'), field('b', '高 h', 'h')],
       },
       {
         key: 'mn',
         label: '对角线-对角线',
-        fields: [field('a', '对角线 m'), field('b', '对角线 n')],
-        defaults: { a: '6', b: '8' },
+        fields: [field('a', '对角线 m', 'm'), field('b', '对角线 n', 'n')],
       },
     ],
   },
@@ -193,26 +185,22 @@ export const SHAPES: GeoShape[] = [
       {
         key: 'side',
         label: '边',
-        fields: [field('a', '边 a')],
-        defaults: { a: '4' },
+        fields: [field('a', '边 a', 'a')],
       },
       {
         key: 'diag',
         label: '对角线',
-        fields: [field('a', '对角线 d')],
-        defaults: { a: '6' },
+        fields: [field('a', '对角线 d', 'd')],
       },
       {
         key: 'inradius',
         label: '内切圆半径',
-        fields: [field('a', '内切圆半径 r')],
-        defaults: { a: '2' },
+        fields: [field('a', '内切圆半径 r', 'r')],
       },
       {
         key: 'circumradius',
         label: '外接圆半径',
-        fields: [field('a', '外接圆半径 R')],
-        defaults: { a: '3' },
+        fields: [field('a', '外接圆半径 R', 'R')],
       },
     ],
   },
@@ -224,8 +212,7 @@ export const SHAPES: GeoShape[] = [
       {
         key: 'abh',
         label: '上底-下底-高',
-        fields: [field('a', '上底 a'), field('b', '下底 b'), field('c', '高 h')],
-        defaults: { a: '4', b: '7', c: '3' },
+        fields: [field('a', '上底 a', 'a'), field('b', '下底 b', 'b'), field('c', '高 h', 'h')],
       },
     ],
   },
@@ -237,14 +224,12 @@ export const SHAPES: GeoShape[] = [
       {
         key: 'r',
         label: '半径',
-        fields: [field('a', '半径 r')],
-        defaults: { a: '5' },
+        fields: [field('a', '半径 r', 'r')],
       },
       {
         key: 'd',
         label: '直径',
-        fields: [field('a', '直径 d')],
-        defaults: { a: '10' },
+        fields: [field('a', '直径 d', 'd')],
       },
     ],
   },
@@ -256,8 +241,7 @@ export const SHAPES: GeoShape[] = [
       {
         key: 'rt',
         label: '半径-圆心角',
-        fields: [field('a', '半径 r'), field('b', '圆心角 θ（°）')],
-        defaults: { a: '5', b: '90' },
+        fields: [field('a', '半径 r', 'r'), field('b', '圆心角 θ（°）', 'θ', true)],
       },
     ],
   },
@@ -269,8 +253,7 @@ export const SHAPES: GeoShape[] = [
       {
         key: 'na',
         label: '边数-边长',
-        fields: [field('a', '边数 n'), field('b', '边长 a')],
-        defaults: { a: '6', b: '4' },
+        fields: [field('a', '边数 n', 'n'), field('b', '边长 a', 'a')],
       },
     ],
   },
@@ -282,8 +265,7 @@ export const SHAPES: GeoShape[] = [
       {
         key: 'abh',
         label: '长-宽-高',
-        fields: [field('a', '长 a'), field('b', '宽 b'), field('c', '高 h')],
-        defaults: { a: '5', b: '3', c: '4' },
+        fields: [field('a', '长 a', 'a'), field('b', '宽 b', 'b'), field('c', '高 h', 'h')],
       },
     ],
   },
@@ -295,8 +277,7 @@ export const SHAPES: GeoShape[] = [
       {
         key: 'a',
         label: '棱长',
-        fields: [field('a', '棱长 a')],
-        defaults: { a: '4' },
+        fields: [field('a', '棱长 a', 'a')],
       },
     ],
   },
@@ -308,8 +289,7 @@ export const SHAPES: GeoShape[] = [
       {
         key: 'abh',
         label: '底边-底边-高',
-        fields: [field('a', '底边 a'), field('b', '底边 b'), field('c', '高 h')],
-        defaults: { a: '4', b: '3', c: '5' },
+        fields: [field('a', '底边 a', 'a'), field('b', '底边 b', 'b'), field('c', '高 h', 'h')],
       },
     ],
   },
@@ -322,13 +302,12 @@ export const SHAPES: GeoShape[] = [
         key: 'abhab',
         label: '下底-下底-高-上底-上底',
         fields: [
-          field('a', '下底 a'),
-          field('b', '下底 b'),
-          field('c', '高 h'),
-          field('d', "上底 a'"),
-          field('e', "上底 b'"),
+          field('a', '下底 a', 'a'),
+          field('b', '下底 b', 'b'),
+          field('c', '高 h', 'h'),
+          field('d', "上底 a'", 'a′'),
+          field('e', "上底 b'", 'b′'),
         ],
-        defaults: { a: '6', b: '4', c: '5', d: '3', e: '2' },
       },
     ],
   },
@@ -340,14 +319,12 @@ export const SHAPES: GeoShape[] = [
       {
         key: 'rh',
         label: '半径-高',
-        fields: [field('a', '半径 r'), field('b', '高 h')],
-        defaults: { a: '3', b: '6' },
+        fields: [field('a', '半径 r', 'r'), field('b', '高 h', 'h')],
       },
       {
         key: 'dh',
         label: '直径-高',
-        fields: [field('a', '直径 d'), field('b', '高 h')],
-        defaults: { a: '6', b: '6' },
+        fields: [field('a', '直径 d', 'd'), field('b', '高 h', 'h')],
       },
     ],
   },
@@ -359,32 +336,27 @@ export const SHAPES: GeoShape[] = [
       {
         key: 'rh',
         label: '半径-高',
-        fields: [field('a', '半径 r'), field('b', '高 h')],
-        defaults: { a: '3', b: '4' },
+        fields: [field('a', '半径 r', 'r'), field('b', '高 h', 'h')],
       },
       {
         key: 'dh',
         label: '直径-高',
-        fields: [field('a', '直径 d'), field('b', '高 h')],
-        defaults: { a: '6', b: '4' },
+        fields: [field('a', '直径 d', 'd'), field('b', '高 h', 'h')],
       },
       {
         key: 'rl',
         label: '半径-母线',
-        fields: [field('a', '半径 r'), field('b', '母线 l')],
-        defaults: { a: '3', b: '5' },
+        fields: [field('a', '半径 r', 'r'), field('b', '母线 l', 'l')],
       },
       {
         key: 'dl',
         label: '直径-母线',
-        fields: [field('a', '直径 d'), field('b', '母线 l')],
-        defaults: { a: '6', b: '5' },
+        fields: [field('a', '直径 d', 'd'), field('b', '母线 l', 'l')],
       },
       {
         key: 'hl',
         label: '高-母线',
-        fields: [field('a', '高 h'), field('b', '母线 l')],
-        defaults: { a: '4', b: '5' },
+        fields: [field('a', '高 h', 'h'), field('b', '母线 l', 'l')],
       },
     ],
   },
@@ -396,14 +368,20 @@ export const SHAPES: GeoShape[] = [
       {
         key: 'rhr',
         label: '半径-高-半径',
-        fields: [field('a', '下底半径 r'), field('b', '高 h'), field('c', "上底半径 r'")],
-        defaults: { a: '4', b: '3', c: '2' },
+        fields: [
+          field('a', '下底半径 r', 'r'),
+          field('b', '高 h', 'h'),
+          field('c', "上底半径 r'", 'r′'),
+        ],
       },
       {
         key: 'dhd',
         label: '直径-高-直径',
-        fields: [field('a', '下底直径 d'), field('b', '高 h'), field('c', "上底直径 d'")],
-        defaults: { a: '8', b: '3', c: '4' },
+        fields: [
+          field('a', '下底直径 d', 'd'),
+          field('b', '高 h', 'h'),
+          field('c', "上底直径 d'", 'd′'),
+        ],
       },
     ],
   },
@@ -415,14 +393,12 @@ export const SHAPES: GeoShape[] = [
       {
         key: 'r',
         label: '半径',
-        fields: [field('a', '半径 r')],
-        defaults: { a: '3' },
+        fields: [field('a', '半径 r', 'r')],
       },
       {
         key: 'd',
         label: '直径',
-        fields: [field('a', '直径 d')],
-        defaults: { a: '6' },
+        fields: [field('a', '直径 d', 'd')],
       },
     ],
   },
@@ -436,11 +412,36 @@ export function findMethod(shape: GeoShape, key: string): GeoMethod {
   return shape.methods.find(method => method.key === key) ?? shape.methods[0]
 }
 
-/** 新建几何页时的草稿：默认三角形 3-4-5，一打开就有图。 */
+/** 新建几何页时的草稿：只定图形与方法，输入框全部留空由用户填写。 */
 export function defaultGeometryDraft(): GeometryDraft {
   const shape = SHAPES[0]
-  const method = shape.methods[0]
-  return { shape: shape.key, method: method.key, inputs: { ...method.defaults } }
+  return { shape: shape.key, method: shape.methods[0].key, inputs: {} }
+}
+
+/** 当前方法的已知量是否都填了；没填全时只提示，不按出错处理。 */
+export function inputsFilled(draft: GeometryDraft): boolean {
+  const method = findMethod(findShape(draft.shape), draft.method)
+  return method.fields.every(item => (draft.inputs?.[item.key] ?? '').trim() !== '')
+}
+
+/**
+ * 示意图的标注：键是图上的符号，值是「符号 = 输入值」。
+ * 只列当前方法的已知量，图上不再出现用户没填的尺寸；输入为空时只留符号。
+ */
+export function figureNotes(draft: GeometryDraft): Record<string, string> {
+  const method = findMethod(findShape(draft.shape), draft.method)
+  const notes: Record<string, string> = {}
+  for (const item of method.fields) {
+    const raw = (draft.inputs?.[item.key] ?? '').trim()
+    if (!raw) {
+      notes[item.symbol] = item.symbol
+    } else if (item.deg) {
+      notes[item.symbol] = `∠${item.symbol} = ${raw}°`
+    } else {
+      notes[item.symbol] = `${item.symbol} = ${raw}`
+    }
+  }
+  return notes
 }
 
 // ---------------------------------------------------------------- 解算

@@ -1,22 +1,35 @@
 <script setup lang="ts">
 /**
- * 几何页：上面两个下拉选图形与方法，左边是「已知 / 结果」两段列表，右边是按真实尺寸重画的示意图。
- * 输入即算，不点按钮；非法输入只给提示，不保留旧结果。
+ * 几何页：上面两个下拉选图形与方法，左边是「已知 / 结果」两段列表，右边是只画已知条件的示意图。
+ * 输入即算，不点按钮；输入没填全时只提示，非法值才显示错误。
  */
 import { computed, ref, watch } from 'vue'
 
+import { useSplitWidth } from '../composables/drag'
 import { useWorkspace, type DocState } from '../stores/workspace'
-import { defaultGeometryDraft, findMethod, findShape, SHAPES, solveGeometry } from '../tools/geometry'
+import {
+  defaultGeometryDraft,
+  figureNotes,
+  findMethod,
+  findShape,
+  inputsFilled,
+  SHAPES,
+  solveGeometry,
+} from '../tools/geometry'
 import GeometryFigure from './GeometryFigure.vue'
 
 const props = defineProps<{ doc: DocState }>()
 
 const workspace = useWorkspace()
+const { width: colWidth, onDown } = useSplitWidth('frost.geoColWidth', 320)
 
 const draft = computed(() => props.doc.geometry)
 const shape = computed(() => findShape(draft.value?.shape ?? 'triangle'))
 const method = computed(() => findMethod(shape.value, draft.value?.method ?? ''))
 const solution = computed(() => solveGeometry(draft.value ?? defaultGeometryDraft()))
+const notes = computed(() => figureNotes(draft.value ?? defaultGeometryDraft()))
+const complete = computed(() => (draft.value ? inputsFilled(draft.value) : false))
+const touched = computed(() => Object.values(draft.value?.inputs ?? {}).some(text => text.trim() !== ''))
 
 /** 输入非法时保留上一次成功的尺寸，图形淡出但仍可辨认，不会突然缩成默认比例。 */
 const lastMetrics = ref<Record<string, number>>({})
@@ -30,25 +43,30 @@ watch(
 
 const figureMetrics = computed(() => (solution.value.ok ? solution.value.metrics : lastMetrics.value))
 
+/** 换图形或换方法时丢掉上一题的尺寸，空图按各自的常规比例画，不带上一题的影子。 */
+watch([() => shape.value.key, () => method.value.key], () => {
+  lastMetrics.value = {}
+})
+
 function setShape(event: Event): void {
   if (!draft.value) return
   const next = findShape((event.target as HTMLSelectElement).value)
   const first = next.methods[0]
   draft.value.shape = next.key
   draft.value.method = first.key
-  draft.value.inputs = { ...first.defaults }
+  draft.value.inputs = {}
 }
 
 function setMethod(event: Event): void {
   if (!draft.value) return
   const next = findMethod(shape.value, (event.target as HTMLSelectElement).value)
   draft.value.method = next.key
-  draft.value.inputs = { ...next.defaults }
+  draft.value.inputs = {}
 }
 
 function reset(): void {
   if (!draft.value) return
-  draft.value.inputs = { ...method.value.defaults }
+  draft.value.inputs = {}
 }
 
 /** 把结果连同已知量复制到剪贴板，方便贴进文档。 */
@@ -82,13 +100,10 @@ async function copyResult(): Promise<void> {
           <option v-for="item in shape.methods" :key="item.key" :value="item.key">{{ item.label }}</option>
         </select>
       </label>
-      <span class="spacer" />
-      <button class="fr-btn small" type="button" @click="copyResult">复制结果</button>
-      <button class="fr-btn small" type="button" @click="reset">重置</button>
     </div>
 
     <div class="body">
-      <div class="col">
+      <div class="col" :style="{ width: `${colWidth}px` }">
         <section class="block">
           <h3>已知</h3>
           <div class="rows">
@@ -97,24 +112,39 @@ async function copyResult(): Promise<void> {
               <input v-model="draft.inputs[field.key]" class="cell" type="text" inputmode="decimal" />
             </label>
           </div>
+          <div class="foot">
+            <button class="fr-btn small" type="button" @click="reset">重置</button>
+          </div>
         </section>
 
         <section class="block">
           <h3>结果</h3>
-          <p v-if="!solution.ok" class="error">{{ solution.error }}</p>
+          <p v-if="!complete" class="hint">填写全部已知量后显示结果</p>
+          <p v-else-if="!solution.ok" class="error">{{ solution.error }}</p>
           <div v-else class="rows">
             <div v-for="row in solution.rows" :key="row.label" class="row static">
               <span class="key">{{ row.label }}</span>
               <span class="val">{{ row.value }}</span>
             </div>
           </div>
+          <div class="foot">
+            <button class="fr-btn small" type="button" :disabled="!solution.ok" @click="copyResult">复制结果</button>
+          </div>
         </section>
 
         <p v-if="solution.ok && solution.note" class="note">{{ solution.note.replace('*', '') }}</p>
       </div>
 
+      <div class="split" role="separator" aria-orientation="vertical" @mousedown="onDown" />
+
       <div class="figure-box">
-        <GeometryFigure :family="shape.family" :metrics="figureMetrics" :stale="!solution.ok" />
+        <GeometryFigure
+          :family="shape.family"
+          :method="method.key"
+          :metrics="figureMetrics"
+          :notes="notes"
+          :stale="touched && !solution.ok"
+        />
       </div>
     </div>
   </div>
@@ -154,10 +184,6 @@ async function copyResult(): Promise<void> {
   min-width: 148px;
 }
 
-.spacer {
-  flex: 1;
-}
-
 .small {
   height: 26px;
   padding: 0 11px;
@@ -168,16 +194,16 @@ async function copyResult(): Promise<void> {
   display: flex;
   flex: 1;
   min-height: 0;
-  gap: 16px;
-  padding: 10px 16px 14px;
+  gap: 0;
+  padding: 10px 12px 14px 16px;
 }
 
 .col {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  width: 320px;
   flex: 0 0 auto;
+  min-width: 0;
   overflow: auto;
 }
 
@@ -196,7 +222,7 @@ async function copyResult(): Promise<void> {
 /* 与订单表格同一套行高与分隔线，列表感一致 */
 .row {
   display: grid;
-  grid-template-columns: 1fr 128px;
+  grid-template-columns: 1fr 118px;
   align-items: center;
   gap: 8px;
   min-height: 30px;
@@ -225,6 +251,13 @@ async function copyResult(): Promise<void> {
   text-overflow: ellipsis;
 }
 
+/* 按钮贴在所属列表右下方，与列表右缘对齐 */
+.foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 8px;
+}
+
 .cell {
   height: 26px;
   padding: 0 8px;
@@ -249,6 +282,12 @@ async function copyResult(): Promise<void> {
   box-shadow: 0 0 0 3px var(--fr-primary-ring);
 }
 
+.hint {
+  margin: 8px 2px 0;
+  color: var(--fr-faint);
+  font-size: 12px;
+}
+
 .error {
   margin: 8px 0 0;
   padding: 8px 10px;
@@ -264,6 +303,19 @@ async function copyResult(): Promise<void> {
   color: var(--fr-primary-dark);
   font-size: 12px;
   font-weight: 600;
+}
+
+/* 左右两栏的拖拽接缝：整条透明，hover 才显色 */
+.split {
+  flex: 0 0 9px;
+  margin: 0 4px;
+  border-radius: 5px;
+  cursor: col-resize;
+  transition: background .12s;
+}
+
+.split:hover {
+  background: var(--fr-primary-ring);
 }
 
 .figure-box {
