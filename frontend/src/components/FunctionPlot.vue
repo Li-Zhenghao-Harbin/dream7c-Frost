@@ -133,6 +133,8 @@ let dragFrom: { x: number; y: number; view: typeof DEFAULT } | null = null
 
 function onPointerDown(event: PointerEvent): void {
   if (event.button !== 0) return
+  // 不拦默认行为的话，拖动会顺手把坐标轴与刻度文字刷成选中态。
+  event.preventDefault()
   dragFrom = { x: event.clientX, y: event.clientY, view: { ...view.value } }
   ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
 }
@@ -225,6 +227,9 @@ function endDrag(event: PointerEvent): void {
   border-radius: var(--fr-radius);
   background: var(--fr-surface-alt);
   overflow: hidden;
+  /* 拖动、滚轮时都不允许选中图里的文字与线条 */
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 svg {

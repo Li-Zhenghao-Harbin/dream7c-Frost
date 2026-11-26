@@ -13,6 +13,8 @@ export type FuncKey = 'linear' | 'quadratic' | 'sin' | 'cos' | 'tan' | 'exp' | '
 export interface FuncField {
   key: string
   label: string
+  /** 必要项：不填就没法成函数（如一次函数的 k）；必要项之外的缺省按 0 处理。 */
+  required?: boolean
 }
 
 export interface FuncDef {
@@ -40,7 +42,7 @@ export const FUNCS: FuncDef[] = [
     key: 'linear',
     label: '一次函数',
     fields: [
-      { key: 'k', label: 'k' },
+      { key: 'k', label: 'k', required: true },
       { key: 'b', label: 'b' },
     ],
     abs: true,
@@ -49,7 +51,7 @@ export const FUNCS: FuncDef[] = [
     key: 'quadratic',
     label: '二次函数',
     fields: [
-      { key: 'a', label: 'a' },
+      { key: 'a', label: 'a', required: true },
       { key: 'b', label: 'b' },
       { key: 'c', label: 'c' },
     ],
@@ -59,8 +61,8 @@ export const FUNCS: FuncDef[] = [
     key: 'sin',
     label: '正弦函数',
     fields: [
-      { key: 'A', label: 'A' },
-      { key: 'w', label: 'ω' },
+      { key: 'A', label: 'A', required: true },
+      { key: 'w', label: 'ω', required: true },
       { key: 'p', label: 'Φ' },
       { key: 'm', label: 'M' },
     ],
@@ -70,8 +72,8 @@ export const FUNCS: FuncDef[] = [
     key: 'cos',
     label: '余弦函数',
     fields: [
-      { key: 'A', label: 'A' },
-      { key: 'w', label: 'ω' },
+      { key: 'A', label: 'A', required: true },
+      { key: 'w', label: 'ω', required: true },
       { key: 'p', label: 'Φ' },
       { key: 'm', label: 'M' },
     ],
@@ -81,8 +83,8 @@ export const FUNCS: FuncDef[] = [
     key: 'tan',
     label: '正切函数',
     fields: [
-      { key: 'A', label: 'A' },
-      { key: 'w', label: 'ω' },
+      { key: 'A', label: 'A', required: true },
+      { key: 'w', label: 'ω', required: true },
       { key: 'p', label: 'Φ' },
       { key: 'm', label: 'M' },
     ],
@@ -92,7 +94,7 @@ export const FUNCS: FuncDef[] = [
     key: 'exp',
     label: '指数函数',
     fields: [
-      { key: 'a', label: 'a' },
+      { key: 'a', label: 'a', required: true },
       { key: 'm', label: 'M' },
     ],
     abs: true,
@@ -101,7 +103,7 @@ export const FUNCS: FuncDef[] = [
     key: 'log',
     label: '对数函数',
     fields: [
-      { key: 'a', label: '底数 a' },
+      { key: 'a', label: '底数 a', required: true },
       { key: 'm', label: 'M' },
     ],
     abs: true,
@@ -110,7 +112,7 @@ export const FUNCS: FuncDef[] = [
     key: 'inverse',
     label: '反比例函数',
     fields: [
-      { key: 'k', label: 'k' },
+      { key: 'k', label: 'k', required: true },
       { key: 'a', label: 'a' },
       { key: 'm', label: 'M' },
     ],
@@ -124,6 +126,22 @@ export const ABS_MODES = [
   { value: 2, label: 'y = f(|x|)' },
 ]
 
+/** 各类函数的参考形式，写在参数列表下方，只含字母不含具体数值。 */
+export const REFERENCE_FORMS: Record<FuncKey, string> = {
+  linear: 'y = kx + b',
+  quadratic: 'y = ax² + bx + c',
+  sin: 'y = A sin(ωx + Φ) + M',
+  cos: 'y = A cos(ωx + Φ) + M',
+  tan: 'y = A tan(ωx + Φ) + M',
+  exp: 'y = aˣ + M',
+  log: 'y = logₐx + M',
+  inverse: 'y = k / (x + a) + M',
+}
+
+export function referenceForm(key: FuncKey): string {
+  return REFERENCE_FORMS[key]
+}
+
 export function findFunc(key: string): FuncDef {
   return FUNCS.find(item => item.key === key) ?? FUNCS[0]
 }
@@ -133,21 +151,31 @@ export function defaultFunctionDraft(): FunctionDraft {
   return { type: FUNCS[0].key, abs: 0, params: {}, x: '' }
 }
 
-/** 把草稿里的字符串参数读成数字；没填或不是数字的留 NaN，由页面提示。 */
+/**
+ * 把草稿里的字符串参数读成数字。
+ * 必要项没填留 NaN（此时不计算、不绘图），其余参数缺省按 0 处理，
+ * 所以一次函数只填 k 就能直接算出 y = kx 并画出来。
+ */
 export function paramsOf(draft: FunctionDraft): Record<string, number> {
   const def = findFunc(draft.type)
   const out: Record<string, number> = {}
   for (const field of def.fields) {
     const raw = (draft.params?.[field.key] ?? '').trim()
-    out[field.key] = raw ? Number(raw) : NaN
+    if (raw) {
+      out[field.key] = Number(raw)
+      continue
+    }
+    out[field.key] = field.required ? NaN : 0
   }
   return out
 }
 
-/** 还没填的参数标签；返回空数组表示参数齐了。 */
+/** 还没填的必要项标签；返回空数组表示可以计算了。 */
 export function missingFields(draft: FunctionDraft): string[] {
   const def = findFunc(draft.type)
-  return def.fields.filter(field => !(draft.params?.[field.key] ?? '').trim()).map(field => field.label)
+  return def.fields
+    .filter(field => field.required && !(draft.params?.[field.key] ?? '').trim())
+    .map(field => field.label)
 }
 
 export function modelOf(draft: FunctionDraft): FuncModel {
@@ -196,6 +224,12 @@ function baseText(a: number): string {
   return fmt(a)
 }
 
+/** 形如 b + ck 的表达式：b = 0 时只写 ck。 */
+function plusK(base: number, step: number): string {
+  if (base === 0) return `${fmt(step)}k`
+  return `${fmt(base)} + ${fmt(step)}k`
+}
+
 /** 括号里的 ωx + Φ：ω = 1 时不写系数，Φ = 0 时不写尾项。 */
 function phaseText(w: number, xs: string, phi: number): string {
   const head = w === 1 ? xs : w === -1 ? `-${xs}` : `${fmt(w)}${xs}`
@@ -220,7 +254,7 @@ function innerText(key: FuncKey, p: Record<string, number>, xs: string): string 
     case 'log':
       return joinTerms([`log${baseText(p.a)}(${xs})`, term(p.m, '')])
     default:
-      return joinTerms([term(p.k, `/(${shifted(p.a)})`), term(p.m, '')])
+      return joinTerms([term(p.k, p.a === 0 ? `/${xs}` : `/(${shifted(p.a)})`), term(p.m, '')])
   }
 }
 
@@ -316,12 +350,8 @@ export function describeFunction(model: FuncModel): FuncRow[] {
   const rows: FuncRow[] = [{ label: '解析式', value: formulaText(model.key, model.params, model.abs) }]
 
   if (model.abs !== 0) {
-    rows.push({ label: '定义域', value: model.key === 'log' || model.key === 'inverse' ? domainText(model) : 'R' })
-    rows.push({
-      label: '值域',
-      value: model.abs === 1 ? '包含于 [0, +∞)' : '由图象关于 y 轴对称得到',
-    })
-    rows.push({ label: '作图', value: model.abs === 1 ? '把 x 轴下方的部分翻折到上方' : '去掉 x < 0 的部分，再关于 y 轴对称' })
+    rows.push({ label: '定义域', value: domainText(model) })
+    rows.push({ label: '值域', value: rangeOf(model) })
     return rows
   }
 
@@ -377,14 +407,14 @@ export function describeFunction(model: FuncModel): FuncRow[] {
       rows.push({ label: '最小正周期', value: `T = ${fmt(period)}` })
       if (model.key === 'tan') {
         const centerStep = Math.PI / (2 * Math.abs(p.w))
-        rows.push({ label: '对称中心', value: `(${fmt(-p.p / p.w)} + ${fmt(centerStep)}k, ${fmt(p.m)})` })
+        rows.push({ label: '对称中心', value: `(${plusK(-p.p / p.w, centerStep)}, ${fmt(p.m)})` })
         rows.push({ label: '渐近线', value: `x = ${fmt((Math.PI / 2 - p.p) / p.w)} + ${fmt(Math.PI / Math.abs(p.w))}k` })
       } else if (model.key === 'sin') {
-        rows.push({ label: '对称轴', value: `x = ${fmt((Math.PI / 2 - p.p) / p.w)} + ${fmt(Math.PI / Math.abs(p.w))}k` })
-        rows.push({ label: '对称中心', value: `(${fmt(-p.p / p.w)} + ${fmt(Math.PI / Math.abs(p.w))}k, ${fmt(p.m)})` })
+        rows.push({ label: '对称轴', value: `x = ${plusK((Math.PI / 2 - p.p) / p.w, Math.PI / Math.abs(p.w))}` })
+        rows.push({ label: '对称中心', value: `(${plusK(-p.p / p.w, Math.PI / Math.abs(p.w))}, ${fmt(p.m)})` })
       } else {
-        rows.push({ label: '对称轴', value: `x = ${fmt(-p.p / p.w)} + ${fmt(Math.PI / Math.abs(p.w))}k` })
-        rows.push({ label: '对称中心', value: `(${fmt((Math.PI / 2 - p.p) / p.w)} + ${fmt(Math.PI / Math.abs(p.w))}k, ${fmt(p.m)})` })
+        rows.push({ label: '对称轴', value: `x = ${plusK(-p.p / p.w, Math.PI / Math.abs(p.w))}` })
+        rows.push({ label: '对称中心', value: `(${plusK((Math.PI / 2 - p.p) / p.w, Math.PI / Math.abs(p.w))}, ${fmt(p.m)})` })
       }
       if (p.w !== 0) {
         const base = model.key === 'sin' ? -Math.PI / 2 : model.key === 'cos' ? Math.PI : -Math.PI / 2
@@ -421,17 +451,74 @@ export function describeFunction(model: FuncModel): FuncRow[] {
       rows.push({ label: '值域', value: `y ≠ ${fmt(p.m)}` })
       rows.push({ label: '渐近线', value: `x = ${fmt(-p.a)}，y = ${fmt(p.m)}` })
       rows.push({ label: '对称中心', value: `(${fmt(-p.a)}, ${fmt(p.m)})` })
-      rows.push({ label: '单调性', value: p.k > 0 ? '在 (-∞, 定义域断点) 与 (定义域断点, +∞) 上分别递减' : '在 (-∞, 定义域断点) 与 (定义域断点, +∞) 上分别递增' })
+      const pole = fmt(-p.a)
+      rows.push({
+        label: '单调性',
+        value: p.k > 0
+          ? `在 (-∞, ${pole}) 与 (${pole}, +∞) 上分别递减`
+          : `在 (-∞, ${pole}) 与 (${pole}, +∞) 上分别递增`,
+      })
       break
     }
   }
   return rows
 }
 
+/** 定义域：只用集合或不等式表达，不带说明文字。 */
 function domainText(model: FuncModel): string {
   const p = normalized(model.key, model.params)
-  if (model.key === 'inverse') return model.abs === 2 ? `|x| ≠ ${fmt(-p.a)}` : `x ≠ ${fmt(-p.a)}`
-  return 'x > 0'
+  if (model.abs === 2) {
+    if (model.key === 'log') return 'x ≠ 0'
+    if (model.key === 'inverse' && p.a < 0) return `|x| ≠ ${fmt(-p.a)}`
+    return 'R'
+  }
+  if (model.key === 'log') return 'x > 0'
+  if (model.key === 'inverse') return `x ≠ ${fmt(-p.a)}`
+  return 'R'
+}
+
+function vertexOf(p: Record<string, number>): { x: number; y: number } {
+  const x = -p.b / (2 * p.a)
+  return { x, y: p.a * x * x + p.b * x + p.c }
+}
+
+/** 值域：一律写成区间或集合，不带说明性文字。 */
+function rangeOf(model: FuncModel): string {
+  const p = normalized(model.key, model.params)
+
+  // y = |f(x)|：把原值域落在 x 轴下方的部分翻上来。
+  if (model.abs === 1) {
+    switch (model.key) {
+      case 'quadratic': {
+        const vy = vertexOf(p).y
+        if (p.a > 0) return vy <= 0 ? '[0, +∞)' : `[${fmt(vy)}, +∞)`
+        return vy >= 0 ? `[0, ${fmt(vy)}]` : `[${fmt(-vy)}, +∞)`
+      }
+      case 'exp':
+        return p.m >= 0 ? `(${fmt(p.m)}, +∞)` : '[0, +∞)'
+      case 'inverse':
+        return p.m === 0 ? '(0, +∞)' : '[0, +∞)'
+      default:
+        return '[0, +∞)'
+    }
+  }
+
+  // y = f(|x|)：只保留 x ≥ 0 的那一半，再关于 y 轴对称。
+  if (model.key === 'linear') return p.k > 0 ? `[${fmt(p.b)}, +∞)` : `(-∞, ${fmt(p.b)}]`
+  if (model.key === 'quadratic') {
+    const v = vertexOf(p)
+    const low = v.x >= 0 ? v.y : p.c
+    return p.a > 0 ? `[${fmt(low)}, +∞)` : `(-∞, ${fmt(low)}]`
+  }
+  if (model.key === 'exp') {
+    return p.a > 1 ? `[${fmt(1 + p.m)}, +∞)` : `(${fmt(p.m)}, ${fmt(1 + p.m)}]`
+  }
+  if (model.key === 'inverse') {
+    if (p.a <= 0) return 'R'
+    const edge = p.m + p.k / p.a
+    return p.k > 0 ? `(${fmt(p.m)}, ${fmt(edge)})` : `(${fmt(edge)}, ${fmt(p.m)})`
+  }
+  return 'R'
 }
 
 /** 参数是否落在可画的定义域内；不合法时给出提示，图上不画曲线。 */

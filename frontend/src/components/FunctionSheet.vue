@@ -17,6 +17,7 @@ import {
   FUNCS,
   missingFields,
   modelOf,
+  referenceForm,
   validateFunction,
 } from '../tools/function'
 import FunctionPlot from './FunctionPlot.vue'
@@ -33,6 +34,8 @@ const missing = computed(() => (draft.value ? missingFields(draft.value) : []))
 const ready = computed(() => missing.value.length === 0)
 const error = computed(() => (ready.value ? validateFunction(model.value) : ''))
 const rows = computed(() => (ready.value && !error.value ? describeFunction(model.value) : []))
+/** 参数列表下方的参考形式，固定写字母（不带具体数值），作为填参的参照。 */
+const reference = computed(() => referenceForm(def.value.key))
 
 const evaluated = computed(() => {
   const raw = (draft.value?.x ?? '').trim()
@@ -92,16 +95,18 @@ async function copyResult(): Promise<void> {
     <div class="body">
       <div class="col" :style="{ width: `${colWidth}px` }">
         <section class="block">
-          <h3>参数</h3>
+          <div class="block-head">
+            <h3>参数</h3>
+            <button class="fr-btn small" type="button" @click="reset">清空</button>
+          </div>
           <div class="rows">
             <label v-for="field in def.fields" :key="field.key" class="row">
               <span class="key">{{ field.label }}</span>
               <input v-model="draft.params[field.key]" class="cell" type="text" inputmode="decimal" />
             </label>
           </div>
-          <div class="foot">
-            <button class="fr-btn small" type="button" @click="reset">重置</button>
-          </div>
+          <!-- 参考形式写在列表下方，像一句注解，不占列表行 -->
+          <p class="reference">参考形式：{{ reference }}</p>
         </section>
 
         <section class="block">
@@ -118,18 +123,19 @@ async function copyResult(): Promise<void> {
           </div>
         </section>
 
-        <section class="block">
-          <h3>性质</h3>
-          <p v-if="!ready" class="hint">填写参数后显示性质</p>
-          <p v-else-if="error" class="error">{{ error }}</p>
+        <!-- 必要项没填时整段性质都不出现，只留参数与求值。 -->
+        <section v-if="rows.length || error" class="block">
+          <!-- 没有性质时连标题和复制一起收起来，只留错误。 -->
+          <div v-if="rows.length" class="block-head">
+            <h3>性质</h3>
+            <button class="fr-btn small" type="button" @click="copyResult">复制</button>
+          </div>
+          <p v-if="error" class="error">{{ error }}</p>
           <div v-else class="rows">
             <div v-for="row in rows" :key="row.label" class="row static tall">
               <span class="key">{{ row.label }}</span>
               <span class="val wrap">{{ row.value }}</span>
             </div>
-          </div>
-          <div class="foot">
-            <button class="fr-btn small" type="button" :disabled="!rows.length" @click="copyResult">复制结果</button>
           </div>
         </section>
       </div>
@@ -206,13 +212,28 @@ async function copyResult(): Promise<void> {
   letter-spacing: .02em;
 }
 
+/* 标题与操作按钮同一行，按钮右缘与列表右缘齐平 */
+.block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 26px;
+  margin-bottom: 4px;
+}
+
+.block-head h3 {
+  margin: 0;
+}
+
 .rows {
   border-top: 1px solid var(--fr-border);
 }
 
+/* 与订单表格同一套行高与分隔线；第一列定宽，列宽拖拽时标签不会跟着挤 */
 .row {
   display: grid;
-  grid-template-columns: 96px 1fr;
+  grid-template-columns: 96px minmax(0, 1fr);
   align-items: center;
   gap: 8px;
   min-height: 30px;
@@ -250,13 +271,6 @@ async function copyResult(): Promise<void> {
   word-break: break-word;
 }
 
-/* 按钮贴在所属列表右下方，与列表右缘对齐 */
-.foot {
-  display: flex;
-  justify-content: flex-end;
-  padding-top: 8px;
-}
-
 .cell {
   height: 26px;
   padding: 0 8px;
@@ -281,14 +295,18 @@ async function copyResult(): Promise<void> {
   box-shadow: 0 0 0 3px var(--fr-primary-ring);
 }
 
-.hint {
-  margin: 8px 2px 0;
-  color: var(--fr-faint);
+/* 参考形式与提示语同一档字号，压在参数列表下方 */
+.reference {
+  margin: 6px 2px 0;
+  color: var(--fr-muted);
   font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .error {
-  margin: 8px 0 0;
+  margin: 0;
   padding: 8px 10px;
   border: 1px solid var(--fr-danger-border);
   border-radius: var(--fr-radius-sm);

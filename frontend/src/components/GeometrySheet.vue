@@ -105,30 +105,31 @@ async function copyResult(): Promise<void> {
     <div class="body">
       <div class="col" :style="{ width: `${colWidth}px` }">
         <section class="block">
-          <h3>已知</h3>
+          <div class="block-head">
+            <h3>已知</h3>
+            <button class="fr-btn small" type="button" @click="reset">清空</button>
+          </div>
           <div class="rows">
             <label v-for="field in method.fields" :key="field.key" class="row">
               <span class="key">{{ field.label }}</span>
               <input v-model="draft.inputs[field.key]" class="cell" type="text" inputmode="decimal" />
             </label>
           </div>
-          <div class="foot">
-            <button class="fr-btn small" type="button" @click="reset">重置</button>
-          </div>
         </section>
 
-        <section class="block">
-          <h3>结果</h3>
-          <p v-if="!complete" class="hint">填写全部已知量后显示结果</p>
-          <p v-else-if="!solution.ok" class="error">{{ solution.error }}</p>
+        <!-- 没填齐时整段结果都不出现，留在左栏的只有已知量。 -->
+        <section v-if="complete" class="block">
+          <!-- 没有结果时连标题和复制一起收起来，只留错误。 -->
+          <div v-if="solution.ok" class="block-head">
+            <h3>结果</h3>
+            <button class="fr-btn small" type="button" @click="copyResult">复制</button>
+          </div>
+          <p v-if="!solution.ok" class="error">{{ solution.error }}</p>
           <div v-else class="rows">
             <div v-for="row in solution.rows" :key="row.label" class="row static">
               <span class="key">{{ row.label }}</span>
               <span class="val">{{ row.value }}</span>
             </div>
-          </div>
-          <div class="foot">
-            <button class="fr-btn small" type="button" :disabled="!solution.ok" @click="copyResult">复制结果</button>
           </div>
         </section>
 
@@ -215,14 +216,28 @@ async function copyResult(): Promise<void> {
   letter-spacing: .02em;
 }
 
+/* 标题与操作按钮同一行，按钮右缘与列表右缘齐平 */
+.block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 26px;
+  margin-bottom: 4px;
+}
+
+.block-head h3 {
+  margin: 0;
+}
+
 .rows {
   border-top: 1px solid var(--fr-border);
 }
 
-/* 与订单表格同一套行高与分隔线，列表感一致 */
+/* 与订单表格同一套行高与分隔线，列表感一致；第一列定宽，列宽拖拽时不跟着变形 */
 .row {
   display: grid;
-  grid-template-columns: 1fr 118px;
+  grid-template-columns: 112px minmax(0, 1fr);
   align-items: center;
   gap: 8px;
   min-height: 30px;
@@ -251,13 +266,6 @@ async function copyResult(): Promise<void> {
   text-overflow: ellipsis;
 }
 
-/* 按钮贴在所属列表右下方，与列表右缘对齐 */
-.foot {
-  display: flex;
-  justify-content: flex-end;
-  padding-top: 8px;
-}
-
 .cell {
   height: 26px;
   padding: 0 8px;
@@ -282,14 +290,8 @@ async function copyResult(): Promise<void> {
   box-shadow: 0 0 0 3px var(--fr-primary-ring);
 }
 
-.hint {
-  margin: 8px 2px 0;
-  color: var(--fr-faint);
-  font-size: 12px;
-}
-
 .error {
-  margin: 8px 0 0;
+  margin: 0;
   padding: 8px 10px;
   border: 1px solid var(--fr-danger-border);
   border-radius: var(--fr-radius-sm);
