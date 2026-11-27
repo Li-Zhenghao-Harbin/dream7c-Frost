@@ -10,7 +10,12 @@ import { computed, ref, watch } from 'vue'
 import { fmt } from '../tools/geometry'
 import { horizontalAsymptote, niceStep, polesOf, sampleCurve, type FuncModel } from '../tools/function'
 
-const props = defineProps<{ model: FuncModel; error?: string }>()
+const props = defineProps<{
+  model: FuncModel
+  error?: string
+  /** 求值点：x 与 f(x) 都有效时在曲线上标一个红点。 */
+  point?: { x: number; y: number } | null
+}>()
 
 const W = 640
 const H = 440
@@ -102,6 +107,15 @@ const horizontal = computed(() => {
 })
 
 const clipId = `frost-plot-${Math.random().toString(36).slice(2, 8)}`
+
+/** 求值点落到画布上的位置；跑到视窗外的点不画，免得贴边误导。 */
+const marker = computed(() => {
+  const point = props.point
+  if (!point) return null
+  const { xMin, xMax, yMin, yMax } = view.value
+  if (point.x < xMin || point.x > xMax || point.y < yMin || point.y > yMax) return null
+  return { cx: sx(point.x), cy: sy(point.y) }
+})
 
 function zoom(factor: number, anchor?: { x: number; y: number }): void {
   const current = view.value
@@ -199,6 +213,11 @@ function endDrag(event: PointerEvent): void {
         <path v-for="(d, i) in curve" :key="i" :d="d" />
       </g>
 
+      <!-- 求值点：红点压在曲线上，外面一圈浅底描边保证在深色曲线里也看得出来 -->
+      <g v-if="marker" class="point">
+        <circle :cx="marker.cx" :cy="marker.cy" r="4.4" />
+      </g>
+
       <g class="ticks">
         <text v-for="tick in xTicks" :key="`tx${tick.label}${tick.x}`" :x="tick.x" :y="H - 12" text-anchor="middle">
           {{ tick.label }}
@@ -273,6 +292,12 @@ svg:active {
   fill: var(--fr-faint);
   font-size: 10.5px;
   font-variant-numeric: tabular-nums;
+}
+
+.point circle {
+  fill: var(--fr-point);
+  stroke: var(--fr-surface-alt);
+  stroke-width: 1.8;
 }
 
 .tools {

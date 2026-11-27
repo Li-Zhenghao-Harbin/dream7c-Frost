@@ -50,6 +50,16 @@ const evaluated = computed(() => {
   return fmt(y, 4)
 })
 
+/** 求值点在坐标图上的坐标；参数没填齐或 x 无效时不给点。 */
+const evalPoint = computed(() => {
+  const raw = (draft.value?.x ?? '').trim()
+  if (!raw || !ready.value || error.value) return null
+  const x = Number(raw)
+  if (!Number.isFinite(x)) return null
+  const y = evalAt(model.value, x)
+  return Number.isFinite(y) ? { x, y } : null
+})
+
 /** 注脚文案：有解析式才写成 `f(x) = 7`，参数没填齐就直接说「暂无解析式」。 */
 const evalText = computed(() => {
   if (!evaluated.value) return ''
@@ -150,7 +160,7 @@ async function copyResult(): Promise<void> {
 
       <div class="split" role="separator" aria-orientation="vertical" @mousedown="onDown" />
 
-      <FunctionPlot :model="model" :error="error || (ready ? '' : 'missing')" />
+      <FunctionPlot :model="model" :error="error || (ready ? '' : 'missing')" :point="evalPoint" />
     </div>
   </div>
 </template>

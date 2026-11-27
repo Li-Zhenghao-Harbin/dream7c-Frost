@@ -52,6 +52,8 @@
   --fr-chart-6: #94a3b8;
   --fr-chart-7: #0ea5e9;
   --fr-chart-8: #a5b4fc;
+  /* 函数图的求值点：与曲线主色区分开 */
+  --fr-point: #e11d48;
 
   --fr-radius: 12px;
   --fr-radius-sm: 8px;
@@ -110,6 +112,7 @@ html[data-theme='dark'] {
   --fr-chart-6: #98a2b3;
   --fr-chart-7: #22d3ee;
   --fr-chart-8: #c7d2fe;
+  --fr-point: #fb7185;
 
   --fr-shadow: 0 1px 3px rgba(0, 0, 0, .5);
   --fr-shadow-lg: 0 18px 50px rgba(0, 0, 0, .55);

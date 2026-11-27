@@ -345,6 +345,17 @@ function rangeInterval(low: number, high: number, closedLow: boolean, closedHigh
   return `${closedLow ? '[' : '('}${fmt(low)}, ${fmt(high)}${closedHigh ? ']' : ')'}`
 }
 
+/**
+ * 单调性统一成「递增：…」「递减：…」两行，缺一个方向就只留一行。
+ * 三角函数这么写最好读（区间带周期），其余函数也照这个格式对齐。
+ */
+function monotonic(grow: string, shrink: string): string {
+  const lines: string[] = []
+  if (grow) lines.push(`递增：${grow}`)
+  if (shrink) lines.push(`递减：${shrink}`)
+  return lines.length ? lines.join('\n') : '无'
+}
+
 export function describeFunction(model: FuncModel): FuncRow[] {
   const p = normalized(model.key, model.params)
   const rows: FuncRow[] = [{ label: '解析式', value: formulaText(model.key, model.params, model.abs) }]
@@ -359,7 +370,7 @@ export function describeFunction(model: FuncModel): FuncRow[] {
     case 'linear': {
       rows.push({ label: '定义域', value: 'R' })
       rows.push({ label: '值域', value: 'R' })
-      rows.push({ label: '单调性', value: p.k > 0 ? '在 R 上单调递增' : p.k < 0 ? '在 R 上单调递减' : '常函数，无单调性' })
+      rows.push({ label: '单调性', value: monotonic(p.k > 0 ? 'R' : '', p.k < 0 ? 'R' : '') })
       if (p.k !== 0) rows.push({ label: '零点', value: `x = ${fmt(-p.b / p.k)}` })
       rows.push({ label: '与 y 轴交点', value: `(0, ${fmt(p.b)})` })
       break
@@ -378,8 +389,8 @@ export function describeFunction(model: FuncModel): FuncRow[] {
         label: '单调性',
         value:
           p.a > 0
-            ? `在 (-∞, ${fmt(vertexX)}] 上递减，在 [${fmt(vertexX)}, +∞) 上递增`
-            : `在 (-∞, ${fmt(vertexX)}] 上递增，在 [${fmt(vertexX)}, +∞) 上递减`,
+            ? monotonic(`[${fmt(vertexX)}, +∞)`, `(-∞, ${fmt(vertexX)}]`)
+            : monotonic(`(-∞, ${fmt(vertexX)}]`, `[${fmt(vertexX)}, +∞)`),
       })
       const delta = p.b * p.b - 4 * p.a * p.c
       rows.push({ label: '判别式', value: `Δ = ${fmt(delta)}` })
@@ -433,10 +444,10 @@ export function describeFunction(model: FuncModel): FuncRow[] {
         const rising = p.A * p.w > 0
         const grow = rising ? seg(a0, a1) : seg(a0 + half, a1 + half)
         const shrink = rising ? seg(a0 + half, a1 + half) : seg(a0, a1)
+        // tan 在每个分支上只有一个方向，sin / cos 增、减都有，换行分列
         rows.push({
-          label: '单调区间',
-          // tan 在每个分支上只有一个方向，sin / cos 增、减都有，换行分列
-          value: model.key === 'tan' ? `${rising ? '递增' : '递减'}：${grow}` : `递增：${grow}\n递减：${shrink}`,
+          label: '单调性',
+          value: model.key === 'tan' ? monotonic(rising ? grow : '', rising ? '' : grow) : monotonic(grow, shrink),
         })
       }
       break
@@ -444,7 +455,7 @@ export function describeFunction(model: FuncModel): FuncRow[] {
     case 'exp': {
       rows.push({ label: '定义域', value: 'R' })
       rows.push({ label: '值域', value: `(${fmt(p.m)}, +∞)` })
-      rows.push({ label: '单调性', value: p.a > 1 ? '在 R 上单调递增' : p.a > 0 ? '在 R 上单调递减' : '底数必须大于 0 且不等于 1' })
+      rows.push({ label: '单调性', value: p.a > 1 ? monotonic('R', '') : monotonic('', 'R') })
       rows.push({ label: '渐近线', value: `y = ${fmt(p.m)}` })
       rows.push({ label: '过定点', value: `(0, ${fmt(1 + p.m)})` })
       break
@@ -452,7 +463,7 @@ export function describeFunction(model: FuncModel): FuncRow[] {
     case 'log': {
       rows.push({ label: '定义域', value: '(0, +∞)' })
       rows.push({ label: '值域', value: 'R' })
-      rows.push({ label: '单调性', value: p.a > 1 ? '在 (0, +∞) 上单调递增' : p.a > 0 ? '在 (0, +∞) 上单调递减' : '底数必须大于 0 且不等于 1' })
+      rows.push({ label: '单调性', value: p.a > 1 ? monotonic('(0, +∞)', '') : monotonic('', '(0, +∞)') })
       rows.push({ label: '渐近线', value: 'x = 0' })
       rows.push({ label: '过定点', value: `(1, ${fmt(p.m)})` })
       if (p.a > 0 && p.a !== 1) rows.push({ label: '零点', value: `x = ${fmt(Math.pow(p.a, -p.m))}` })
@@ -464,12 +475,8 @@ export function describeFunction(model: FuncModel): FuncRow[] {
       rows.push({ label: '渐近线', value: `x = ${fmt(-p.a)}，y = ${fmt(p.m)}` })
       rows.push({ label: '对称中心', value: `(${fmt(-p.a)}, ${fmt(p.m)})` })
       const pole = fmt(-p.a)
-      rows.push({
-        label: '单调性',
-        value: p.k > 0
-          ? `在 (-∞, ${pole}) 与 (${pole}, +∞) 上分别递减`
-          : `在 (-∞, ${pole}) 与 (${pole}, +∞) 上分别递增`,
-      })
+      const branches = `(-∞, ${pole})，(${pole}, +∞)`
+      rows.push({ label: '单调性', value: p.k > 0 ? monotonic('', branches) : monotonic(branches, '') })
       break
     }
   }

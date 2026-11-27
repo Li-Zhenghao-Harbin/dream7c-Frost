@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { api } from '../api'
 import { askConfirm } from '../composables/confirm'
@@ -83,6 +83,25 @@ export function defaultSettings(): Settings {
   }
 }
 
+const SCRIPT_KEY = 'frost.solsticeScript'
+
+/** Solstice 脚本跟着面板走：上次写的内容下次打开还在。 */
+function readScript(): string {
+  try {
+    return window.localStorage.getItem(SCRIPT_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+function writeScript(text: string): void {
+  try {
+    window.localStorage.setItem(SCRIPT_KEY, text)
+  } catch {
+    /* 存不进去不影响执行 */
+  }
+}
+
 function stamp(): string {
   return new Date().toLocaleString('zh-CN', { hour12: false })
 }
@@ -141,7 +160,13 @@ export const useWorkspace = defineStore('workspace', () => {
   const draggingTab = ref(-1)
   const output = ref<OutputState>({ label: '', text: '', kind: 'ok' })
   const ans = ref('')
-  const script = ref('')
+  const script = ref(readScript())
+  let scriptTimer = 0
+  watch(script, value => {
+    window.clearTimeout(scriptTimer)
+    scriptTimer = window.setTimeout(() => writeScript(value), 250)
+  })
+  window.addEventListener('beforeunload', () => writeScript(script.value))
   const stats = ref<TextStats>({ chars: 0, lines: 0, items: 0, numeric: false })
   const caret = ref({ line: 1, col: 1 })
   const warning = ref('')

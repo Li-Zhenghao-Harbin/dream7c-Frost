@@ -10,6 +10,8 @@ export const useUi = defineStore('ui', () => {
   const sidebar = ref(true)
   const sidebarWidth = ref(268)
   const outputOpen = ref(false)
+  /** 输出窗口的两个页签：普通输出 / CGFC 终端。 */
+  const outputTab = ref<'output' | 'terminal'>('output')
   const outputHeight = ref(196)
   const solsticeOpen = ref(false)
   /** Solstice 面板宽度；拖动它与编辑区之间的分隔条调整。 */
@@ -70,6 +72,7 @@ export const useUi = defineStore('ui', () => {
     propsOpen,
     previewColors,
     outputOpen,
+    outputTab,
     outputHeight,
     solsticeOpen,
     solsticeWidth,
