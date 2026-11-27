@@ -169,6 +169,7 @@ function setPayer(event: Event): void {
         </select>
       </label>
       <span class="spacer" />
+      <button class="fr-btn primary small" type="button" @click="ledger.settle()">结算</button>
       <button class="fr-btn small" type="button" :disabled="!memberCount" @click="addLine">添加行</button>
     </div>
 

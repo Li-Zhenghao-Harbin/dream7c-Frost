@@ -18,6 +18,9 @@ const tab = computed(() => ui.outputTab)
 const output = computed(() => workspace.output)
 const termView = ref<InstanceType<typeof TerminalView> | null>(null)
 
+/** 正文字号跟设置走；字体固定等宽，不受设置里的字体影响。 */
+const bodyStyle = computed(() => ({ fontSize: `${workspace.settings.fontSize}px` }))
+
 async function setTab(next: 'output' | 'terminal'): Promise<void> {
   ui.outputTab = next
   if (next !== 'terminal') return
@@ -76,7 +79,7 @@ onMounted(async () => {
       </button>
     </div>
 
-    <div v-if="tab === 'output'" class="body" :class="{ bad: output.kind === 'error' }">
+    <div v-if="tab === 'output'" class="body" :class="{ bad: output.kind === 'error' }" :style="bodyStyle">
       <pre v-if="output.text">{{ output.text }}</pre>
       <p v-else class="empty">暂无输出</p>
     </div>
@@ -154,8 +157,9 @@ onMounted(async () => {
 pre {
   margin: 0;
   color: var(--fr-text);
+  /* 字体固定等宽；字号继承 .body 上的设置字号。 */
   font-family: Consolas, "Courier New", "Microsoft YaHei UI", monospace;
-  font-size: 12.5px;
+  font-size: inherit;
   line-height: 1.7;
   white-space: pre-wrap;
   word-break: break-all;
@@ -168,6 +172,6 @@ pre {
 .empty {
   margin: 14px 0 0;
   color: var(--fr-faint);
-  font-size: 12.5px;
+  font-size: inherit;
 }
 </style>

@@ -1,9 +1,14 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+
 import { useUi } from '../stores/ui'
 import { useWorkspace } from '../stores/workspace'
 
 const ui = useUi()
 const workspace = useWorkspace()
+
+/** 只跟字号走；字体固定等宽，设置里的字体名不影响到这块。 */
+const codeStyle = computed(() => ({ fontSize: `${workspace.settings.fontSize}px` }))
 
 function run(): void {
   void workspace.runScript()
@@ -14,8 +19,8 @@ function run(): void {
   <aside class="dock" :style="{ width: `${ui.solsticeWidth}px` }">
     <div class="tools bar-head">
       <button class="fr-btn primary small" type="button" @click="run">执行</button>
-      <button class="fr-btn ghost small" type="button" @click="workspace.script = ''">清空</button>
       <span class="spacer" />
+      <button class="fr-btn ghost small" type="button" @click="workspace.script = ''">清空</button>
       <button class="fr-icon-btn tiny" type="button" title="收起" @click="ui.solsticeOpen = false">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M9 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round" />
@@ -25,6 +30,7 @@ function run(): void {
     <textarea
       v-model="workspace.script"
       class="code"
+      :style="codeStyle"
       spellcheck="false"
       autocapitalize="off"
       autocomplete="off"
@@ -78,8 +84,8 @@ function run(): void {
   /* 与编辑面同色，中间只靠面板左侧那 1 px 边框分隔。 */
   background: var(--fr-surface);
   color: var(--fr-text);
+  /* 字体名固定等宽；字号由设置里的字号决定（行内 style 注入）。 */
   font-family: Consolas, "Courier New", "Microsoft YaHei UI", monospace;
-  font-size: 12.5px;
   line-height: 1.8;
 }
 </style>

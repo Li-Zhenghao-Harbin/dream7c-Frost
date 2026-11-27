@@ -25,10 +25,8 @@ export const useLedger = defineStore('ledger', () => {
   const loaded = ref(false)
   const busy = ref(false)
 
-  const groupOpen = ref(false)
   const settlementOpen = ref(false)
   const settlement = ref<LedgerSettlement | null>(null)
-  const statsOpen = ref(false)
   const stats = ref<LedgerStats | null>(null)
 
   /** 结算弹窗里「保存到历史」要用同一份输入，避免保存时页面已被改过。 */
@@ -82,6 +80,12 @@ export const useLedger = defineStore('ledger', () => {
 
   function openOrder(): void {
     workspace().openOrderTab()
+  }
+
+  /** 群组 / 统计都是编辑区里的标签页，不是弹窗；再点一次只是切回去。 */
+  function openGroups(): void {
+    void load()
+    workspace().openGroupsTab()
   }
 
   /** quiet 为真时静默保存（群组弹窗改一下就存，不弹提示）。 */
@@ -142,9 +146,8 @@ export const useLedger = defineStore('ledger', () => {
     }
   }
 
-  /** 每次打开都重拉：结算后历史会变，缓存容易过期；筛选条件沿用上次，首次取最新年份。 */
-  async function openStats(): Promise<void> {
-    statsOpen.value = true
+  /** 切回统计页 / 重新打开时按上次的筛选条件再拉一次：结算会改历史，缓存容易过期。 */
+  async function reloadStats(): Promise<void> {
     const current = stats.value
     await refreshStats(
       current?.member ?? '',
@@ -152,6 +155,12 @@ export const useLedger = defineStore('ledger', () => {
       current ? current.year : years.value[0] ?? 0,
       current?.month ?? 0,
     )
+  }
+
+  /** 统计是编辑区里的标签页，不是弹窗；打开后立刻按上次的筛选条件拉数据。 */
+  async function openStats(): Promise<void> {
+    workspace().openStatsTab()
+    await reloadStats()
   }
 
   function closeSettlement(): void {
@@ -166,19 +175,19 @@ export const useLedger = defineStore('ledger', () => {
     entries,
     loaded,
     busy,
-    groupOpen,
     settlementOpen,
     settlement,
-    statsOpen,
     stats,
     load,
     membersOf,
     orderDoc,
     openOrder,
+    openGroups,
     saveGroups,
     settle,
     saveSettlement,
     refreshStats,
+    reloadStats,
     openStats,
     closeSettlement,
   }

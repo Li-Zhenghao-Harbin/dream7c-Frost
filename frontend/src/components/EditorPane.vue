@@ -6,7 +6,9 @@ import { useUi } from '../stores/ui'
 import { useWorkspace } from '../stores/workspace'
 import FunctionSheet from './FunctionSheet.vue'
 import GeometrySheet from './GeometrySheet.vue'
+import GroupSheet from './GroupSheet.vue'
 import OrderSheet from './OrderSheet.vue'
+import StatsSheet from './StatsSheet.vue'
 
 const props = defineProps<{ pane: number }>()
 const workspace = useWorkspace()
@@ -188,6 +190,8 @@ onBeforeUnmount(() => {
     </div>
 
     <OrderSheet v-else-if="doc.kind === 'order'" :doc="doc" />
+    <GroupSheet v-else-if="doc.kind === 'groups'" :doc="doc" />
+    <StatsSheet v-else-if="doc.kind === 'stats'" :doc="doc" />
     <GeometrySheet v-else-if="doc.kind === 'geometry'" :doc="doc" />
     <FunctionSheet v-else-if="doc.kind === 'function'" :doc="doc" />
 

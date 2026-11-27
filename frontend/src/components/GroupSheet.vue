@@ -1,15 +1,21 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+/**
+ * 分账 · 群组页（编辑区里的标签页，不是弹窗）。
+ * 左栏群组列表，右栏当前群组的名称与成员；改动即时保存，没有确定 / 取消。
+ */
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 import { askConfirm } from '../composables/confirm'
 import { toast } from '../composables/toast'
 import { useLedger } from '../stores/ledger'
+import type { DocState } from '../stores/workspace'
 import type { LedgerGroup } from '../types'
-import BaseModal from './BaseModal.vue'
+
+defineProps<{ doc: DocState }>()
 
 const ledger = useLedger()
 
-/** 本地编辑副本，改一下就落盘；关闭弹窗时不再有「确定 / 取消」的取舍。 */
+/** 本地编辑副本，改一下就落盘；页面没有「确定 / 取消」的取舍。 */
 const draft = ref<LedgerGroup[]>(
   ledger.groups.map(group => ({ name: group.name, members: [...group.members] })),
 )
@@ -21,6 +27,18 @@ const invalid = ref(false)
 const current = computed<LedgerGroup | null>(() => draft.value[active.value] ?? null)
 
 let timer: ReturnType<typeof setTimeout> | undefined
+
+/** 首次进入时 store 可能还在读盘，读完把空列表补上（用户已经动过就不覆盖）。 */
+const synced = ref(ledger.groups.length > 0)
+watch(
+  () => ledger.groups.length,
+  () => {
+    if (synced.value) return
+    synced.value = true
+    if (draft.value.length) return
+    draft.value = ledger.groups.map(group => ({ name: group.name, members: [...group.members] }))
+  },
+)
 
 function nextGroupName(): string {
   const used = new Set(draft.value.map(group => group.name))
@@ -92,95 +110,93 @@ function removeMember(index: number): void {
   void persist()
 }
 
-/** 关闭前把还在防抖里的改名补存一次，避免最后一秒的输入丢掉。 */
-function close(): void {
+/** 关标签前把还在防抖里的改名补存一次，避免最后一秒的输入丢掉。 */
+onBeforeUnmount(() => {
   window.clearTimeout(timer)
   const names = draft.value.map(group => group.name.trim())
-  const bad = names.some(value => !value) || new Set(names).size !== names.length
-  invalid.value = bad
-  if (bad) toast('群组名称有空或重名，改动没有保存', 'error')
-  else void persist()
-  ledger.groupOpen = false
-}
+  if (names.some(value => !value) || new Set(names).size !== names.length) return
+  void ledger.saveGroups(draft.value, true)
+})
 </script>
 
 <template>
-  <BaseModal title="群组" wide @close="close">
-    <div class="wrap">
-      <aside class="side">
-        <ul v-if="draft.length" class="group-list">
-          <li
-            v-for="(group, index) in draft"
-            :key="index"
-            :class="{ on: index === active }"
-            @click="active = index; invalid = false"
-          >
-            <span class="gname">{{ group.name }}</span>
-            <span class="count">{{ group.members.length }}</span>
-          </li>
-        </ul>
-        <p v-else class="side-empty">还没有群组</p>
-        <button class="fr-btn ghost small new" type="button" @click="addGroup">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M12 5v14M5 12h14" stroke-linecap="round" />
-          </svg>
-          新建群组
-        </button>
-      </aside>
+  <div class="sheet">
+    <aside class="side">
+      <ul v-if="draft.length" class="group-list">
+        <li
+          v-for="(group, index) in draft"
+          :key="index"
+          :class="{ on: index === active }"
+          @click="active = index; invalid = false"
+        >
+          <span class="gname">{{ group.name }}</span>
+          <span class="count">{{ group.members.length }}</span>
+        </li>
+      </ul>
+      <p v-else class="side-empty">还没有群组</p>
+      <button class="fr-btn ghost small new" type="button" @click="addGroup">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 5v14M5 12h14" stroke-linecap="round" />
+        </svg>
+        新建群组
+      </button>
+    </aside>
 
-      <section v-if="current" class="detail">
-        <div class="title">
-          <input
-            v-model="current.name"
-            class="fr-input grow"
-            :class="{ bad: invalid }"
-            type="text"
-            placeholder="群组名称"
-            @input="rename"
-          />
-          <button class="fr-icon-btn tiny" type="button" title="删除群组" @click="removeGroup">
+    <section v-if="current" class="detail">
+      <div class="title">
+        <input
+          v-model="current.name"
+          class="fr-input grow"
+          :class="{ bad: invalid }"
+          type="text"
+          placeholder="群组名称"
+          @input="rename"
+        />
+        <button class="fr-icon-btn tiny" type="button" title="删除群组" @click="removeGroup">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
+      </div>
+
+      <p class="tip">共 {{ current.members.length }} 人</p>
+      <ul v-if="current.members.length" class="members">
+        <li v-for="(member, index) in current.members" :key="member">
+          <span class="name">{{ member }}</span>
+          <button class="fr-icon-btn tiny" type="button" title="移除" @click="removeMember(index)">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="M6 6l12 12M18 6L6 18" stroke-linecap="round" />
             </svg>
           </button>
-        </div>
+        </li>
+      </ul>
+      <p v-else class="empty">还没有成员</p>
 
-        <p class="tip">共 {{ current.members.length }} 人</p>
-        <ul v-if="current.members.length" class="members">
-          <li v-for="(member, index) in current.members" :key="member">
-            <span class="name">{{ member }}</span>
-            <button class="fr-icon-btn tiny" type="button" title="移除" @click="removeMember(index)">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M6 6l12 12M18 6L6 18" stroke-linecap="round" />
-              </svg>
-            </button>
-          </li>
-        </ul>
-        <p v-else class="empty">还没有成员</p>
+      <div class="add">
+        <input
+          v-model="name"
+          class="fr-input"
+          type="text"
+          placeholder="成员姓名"
+          @keydown.enter.prevent="addMember"
+        />
+        <button class="fr-btn" type="button" @click="addMember">添加</button>
+      </div>
+    </section>
 
-        <div class="add">
-          <input
-            v-model="name"
-            class="fr-input"
-            type="text"
-            placeholder="成员姓名"
-            @keydown.enter.prevent="addMember"
-          />
-          <button class="fr-btn" type="button" @click="addMember">添加</button>
-        </div>
-      </section>
-
-      <section v-else class="detail blank">点左侧「新建群组」开始</section>
-    </div>
-  </BaseModal>
+    <section v-else class="detail blank">点左侧「新建群组」开始</section>
+  </div>
 </template>
 
 <style scoped>
-.wrap {
+.sheet {
   display: grid;
-  grid-template-columns: 186px minmax(0, 1fr);
-  gap: 14px;
-  min-height: 316px;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 16px;
+  flex: 1;
+  min-height: 0;
+  padding: 14px 16px 16px;
+  background: var(--fr-surface);
 }
 
 .side {
@@ -253,6 +269,7 @@ function close(): void {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  padding: 2px 0 0;
 }
 
 .title {
@@ -280,7 +297,6 @@ function close(): void {
   min-height: 0;
   margin: 0 0 10px;
   padding: 0;
-  max-height: 210px;
   overflow: auto;
   list-style: none;
   border: 1px solid var(--fr-border);
@@ -332,7 +348,7 @@ function close(): void {
   border-radius: 8px;
 }
 
-.blank {
+.detail.blank {
   display: grid;
   place-items: center;
   color: var(--fr-faint);

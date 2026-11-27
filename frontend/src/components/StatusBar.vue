@@ -12,9 +12,11 @@ const state = computed(() =>
   doc.value.dirty ? { text: '未保存', kind: 'warn' } : { text: '已保存', kind: 'ok' },
 )
 
-/** 工具页的胶囊文案：订单 / 几何 / 函数；文本文档为空。 */
+/** 工具页的胶囊文案：订单 / 群组 / 统计 / 几何 / 函数；文本文档为空。 */
 const toolLabel = computed(() => {
   if (doc.value.kind === 'order') return '订单'
+  if (doc.value.kind === 'groups') return '群组'
+  if (doc.value.kind === 'stats') return '统计'
   if (doc.value.kind === 'geometry') return '几何'
   if (doc.value.kind === 'function') return '函数'
   return ''

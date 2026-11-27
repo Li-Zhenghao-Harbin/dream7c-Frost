@@ -132,7 +132,19 @@ const marker = computed(() => {
   if (!point) return null
   const { xMin, xMax, yMin, yMax } = view.value
   if (point.x < xMin || point.x > xMax || point.y < yMin || point.y > yMax) return null
-  return { cx: sx(point.x), cy: sy(point.y) }
+  const cx = sx(point.x)
+  const cy = sy(point.y)
+  // 标注默认写右上；贴右边就改到左侧，贴顶就改到下方，尽量不压坐标轴也不出画布。
+  const flipX = cx > PADL + plotW.value - 96
+  const flipY = cy < PADT + 22
+  return {
+    cx,
+    cy,
+    text: `(${fmt(point.x, 4)}, ${fmt(point.y, 4)})`,
+    tx: cx + (flipX ? -7 : 7),
+    ty: cy + (flipY ? 15 : -9),
+    anchor: flipX ? 'end' : 'start',
+  }
 })
 
 function zoom(factor: number, anchor?: { x: number; y: number }): void {
@@ -231,9 +243,10 @@ function endDrag(event: PointerEvent): void {
         <path v-for="(d, i) in curve" :key="i" :d="d" />
       </g>
 
-      <!-- 求值点：红点压在曲线上，外面一圈浅底描边保证在深色曲线里也看得出来 -->
+      <!-- 求值点：红点压在曲线上，旁边写出 (x, y)，外面一圈浅底描边保证在深色曲线里也看得出来 -->
       <g v-if="marker" class="point">
         <circle :cx="marker.cx" :cy="marker.cy" r="4.4" />
+        <text :x="marker.tx" :y="marker.ty" :text-anchor="marker.anchor">{{ marker.text }}</text>
       </g>
 
       <g class="ticks">
@@ -316,6 +329,18 @@ svg:active {
   fill: var(--fr-point);
   stroke: var(--fr-surface-alt);
   stroke-width: 1.8;
+}
+
+/* 坐标值：与红点同色，压一层底色描边，跨过网格与曲线都读得清 */
+.point text {
+  fill: var(--fr-point);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  paint-order: stroke;
+  stroke: var(--fr-surface-alt);
+  stroke-width: 3px;
+  stroke-linejoin: round;
 }
 
 .tools {

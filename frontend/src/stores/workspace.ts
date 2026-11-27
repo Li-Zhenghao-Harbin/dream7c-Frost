@@ -30,7 +30,7 @@ interface Snapshot {
   end: number
 }
 
-export type DocKind = 'text' | 'order' | 'geometry' | 'function'
+export type DocKind = 'text' | 'order' | 'groups' | 'stats' | 'geometry' | 'function'
 
 export interface DocState {
   id: number
@@ -292,6 +292,35 @@ export const useWorkspace = defineStore('workspace', () => {
     let n = 2
     while (used.has(`${base} ${n}`)) n += 1
     return `${base} ${n}`
+  }
+
+  /**
+   * 分账的「群组」「统计」页：全局只有一份，再点功能区按钮就切回已经开着的那一个。
+   * 和订单页一样是临时标签，不写盘、不参与保存。
+   */
+  function openLedgerToolTab(kind: 'groups' | 'stats', base: string, pane?: number): DocState {
+    const existing = docs.value.findIndex(doc => doc.kind === kind)
+    if (existing >= 0) {
+      activateDoc(existing, pane)
+      return docs.value[existing]
+    }
+    const target = pane ?? active.value
+    const doc = mountDoc(
+      target,
+      { name: toolName(base), ext: '', path: '', content: '', encoding: '', size: 0, created: stamp(), modified: '' },
+      true,
+    )
+    doc.kind = kind
+    attach(target)
+    return doc
+  }
+
+  function openGroupsTab(pane?: number): DocState {
+    return openLedgerToolTab('groups', '群组', pane)
+  }
+
+  function openStatsTab(pane?: number): DocState {
+    return openLedgerToolTab('stats', '统计', pane)
   }
 
   /** 几何 / 函数页：每次新开一份草稿，默认值由工具模块给出。 */
@@ -1501,6 +1530,8 @@ export const useWorkspace = defineStore('workspace', () => {
     openFile,
     openDocById,
     openOrderTab,
+    openGroupsTab,
+    openStatsTab,
     openGeometryTab,
     openFunctionTab,
     addOrderLine,

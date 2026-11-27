@@ -8,11 +8,13 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { useTerminal } from '../stores/terminal'
+import { useWorkspace } from '../stores/workspace'
 import { cgfcHint } from '../tools/cgfc'
 
 const emit = defineEmits<{ (e: 'exit'): void }>()
 
 const term = useTerminal()
+const workspace = useWorkspace()
 const cmd = ref('')
 const scroller = ref<HTMLElement | null>(null)
 const input = ref<HTMLInputElement | null>(null)
@@ -29,6 +31,9 @@ const box = ref({ left: 12, bottom: 40, width: 380, maxHeight: 240 })
 const hint = computed(() => cgfcHint(cmd.value, term.state))
 const items = computed(() => hint.value)
 const open = computed(() => !dismissed.value && items.value.length > 0)
+
+/** 日志与命令行跟着设置字号走；字体固定等宽，设置里的字体名不影响到这里。 */
+const rootStyle = computed(() => ({ fontSize: `${workspace.settings.fontSize}px` }))
 
 function place(): void {
   const el = input.value
@@ -201,7 +206,7 @@ defineExpose({ focus })
 </script>
 
 <template>
-  <div class="term" @click="focusIfIdle">
+  <div class="term" :style="rootStyle" @click="focusIfIdle">
     <div ref="scroller" class="log">
       <p v-for="(line, i) in term.lines" :key="i" :class="line.kind">
         <span v-if="line.kind === 'in'" class="arrow">›</span>{{ line.text }}
@@ -270,8 +275,9 @@ defineExpose({ focus })
   min-height: 0;
   padding: 8px 14px 6px;
   overflow: auto;
+  /* 字体固定等宽；字号继承 .term 上的设置字号。 */
   font-family: Consolas, "Courier New", "Microsoft YaHei UI", monospace;
-  font-size: 12.5px;
+  font-size: inherit;
   line-height: 1.65;
   user-select: text;
   -webkit-user-select: text;
@@ -296,7 +302,7 @@ defineExpose({ focus })
 
 .log p.hint,
 .log p.err {
-  font-size: 12px;
+  font-size: 0.96em;
 }
 
 .log p.hint {
@@ -312,12 +318,14 @@ defineExpose({ focus })
   align-items: center;
   gap: 6px;
   flex: 0 0 auto;
-  height: 30px;
-  padding: 0 14px;
+  /* 高度跟着字号走：小字号仍是 30 px 的横条，字号调大时不裁字。 */
+  min-height: 30px;
+  padding: 3px 14px;
   border-top: 1px solid var(--fr-border);
   background: var(--fr-surface);
+  /* 字体固定等宽；字号继承 .term 上的设置字号。 */
   font-family: Consolas, "Courier New", "Microsoft YaHei UI", monospace;
-  font-size: 12.5px;
+  font-size: inherit;
 }
 
 .ps {
@@ -329,7 +337,8 @@ defineExpose({ focus })
 .cmd {
   flex: 1;
   min-width: 0;
-  height: 24px;
+  /* 行高跟字号，别用固定 px，大字号时会被裁掉上下沿。 */
+  height: 1.7em;
   padding: 0;
   border: 0;
   outline: none;
