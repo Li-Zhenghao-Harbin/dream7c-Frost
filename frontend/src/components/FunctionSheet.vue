@@ -41,12 +41,19 @@ const reference = computed(() => referenceForm(def.value.key))
 const evaluated = computed(() => {
   const raw = (draft.value?.x ?? '').trim()
   if (!raw) return ''
+  // 函数参数还没填齐（或填错）时没有解析式可代，直接说清楚而不是留一个破折号。
+  if (!ready.value || error.value) return '暂无解析式'
   const x = Number(raw)
   if (!Number.isFinite(x)) return '—'
-  if (!ready.value || error.value) return '—'
   const y = evalAt(model.value, x)
   if (!Number.isFinite(y)) return '无定义'
   return fmt(y, 4)
+})
+
+/** 注脚文案：有解析式才写成 `f(x) = 7`，参数没填齐就直接说「暂无解析式」。 */
+const evalText = computed(() => {
+  if (!evaluated.value) return ''
+  return evaluated.value === '暂无解析式' ? evaluated.value : `f(x) = ${evaluated.value}`
 })
 
 function setType(event: Event): void {
@@ -71,7 +78,7 @@ function reset(): void {
 async function copyResult(): Promise<void> {
   if (!rows.value.length) return
   const lines = rows.value.map(row => `${row.label}：${row.value}`)
-  if (draft.value?.x?.trim() && evaluated.value && evaluated.value !== '—') {
+  if (draft.value?.x?.trim() && evaluated.value && evaluated.value !== '—' && evaluated.value !== '暂无解析式') {
     lines.push(`f(${draft.value.x}) = ${evaluated.value}`)
   }
   await workspace.copyText(lines.join('\n'))
@@ -121,7 +128,7 @@ async function copyResult(): Promise<void> {
             </label>
           </div>
           <!-- 结果不占列表行：写在列表下方，与参考形式同一档样式 -->
-          <p v-if="evaluated" class="reference">f(x) = {{ evaluated }}</p>
+          <p v-if="evalText" class="reference">{{ evalText }}</p>
         </section>
 
         <!-- 必要项没填时整段性质都不出现，只留参数与求值。 -->
@@ -267,7 +274,7 @@ async function copyResult(): Promise<void> {
 }
 
 .val.wrap {
-  white-space: normal;
+  white-space: pre-line;
   line-height: 1.55;
   word-break: break-word;
 }

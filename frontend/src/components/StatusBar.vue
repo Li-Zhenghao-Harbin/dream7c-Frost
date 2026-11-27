@@ -20,6 +20,9 @@ const toolLabel = computed(() => {
   return ''
 })
 
+/** 左下角显示当前选中文档的地址；新文档、工具页还没有落盘路径时退回工作目录。 */
+const location = computed(() => doc.value.path || workspace.settings.folderPath || '未设置目录')
+
 const layouts: { key: Layout; label: string }[] = [
   { key: 'single', label: '单文档' },
   { key: 'horizontal', label: '横向分栏' },
@@ -33,7 +36,7 @@ function setLayout(next: Layout): void {
 
 <template>
   <footer class="status">
-    <span class="path" :title="workspace.settings.folderPath">{{ workspace.settings.folderPath || '未设置目录' }}</span>
+    <span class="path" :title="location">{{ location }}</span>
     <span class="spacer" />
     <template v-if="doc.name && doc.kind === 'text'">
       <span>行 {{ workspace.caret.line }} 列 {{ workspace.caret.col }}</span>

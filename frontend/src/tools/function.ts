@@ -420,14 +420,23 @@ export function describeFunction(model: FuncModel): FuncRow[] {
         const base = model.key === 'sin' ? -Math.PI / 2 : model.key === 'cos' ? Math.PI : -Math.PI / 2
         const low = (base - p.p) / p.w
         const high = (base + Math.PI - p.p) / p.w
-        // 单调区间长度 π/ω，但 sin/cos 的同类区间每 2π/ω 重复一次。
+        // 单调区间长度 π/ω，但同类区间每 2π/ω 重复一次。
         const repeat = (model.key === 'tan' ? Math.PI : 2 * Math.PI) / Math.abs(p.w)
         // tan 在两端没有定义，区间只能开；sin / cos 的端点有意义，用闭区间。
         const open = model.key === 'tan'
-        const lowText = `${open ? '(' : '['}${fmt(Math.min(low, high))}, ${fmt(Math.max(low, high))}${open ? ')' : ']'}`
+        const seg = (from: number, to: number) =>
+          `${open ? '(' : '['}${fmt(Math.min(from, to))}, ${fmt(Math.max(from, to))}${open ? ')' : ']'} + ${fmt(repeat)}k`
+        const a0 = Math.min(low, high)
+        const a1 = Math.max(low, high)
+        // 上面那个窗口在 A·ω > 0 时是递增区间；平移半个周期就是另一半（递减）。
+        const half = Math.PI / Math.abs(p.w)
+        const rising = p.A * p.w > 0
+        const grow = rising ? seg(a0, a1) : seg(a0 + half, a1 + half)
+        const shrink = rising ? seg(a0 + half, a1 + half) : seg(a0, a1)
         rows.push({
-          label: p.A * p.w > 0 ? '单调递增区间' : '单调递减区间',
-          value: `${lowText} + ${fmt(repeat)}k`,
+          label: '单调区间',
+          // tan 在每个分支上只有一个方向，sin / cos 增、减都有，换行分列
+          value: model.key === 'tan' ? `${rising ? '递增' : '递减'}：${grow}` : `递增：${grow}\n递减：${shrink}`,
         })
       }
       break
