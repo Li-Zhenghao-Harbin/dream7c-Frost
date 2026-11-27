@@ -5,7 +5,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
-import { defaultCgfcState, runCgfc, VERSION_LINE, type CgfcLine, type CgfcState } from '../tools/cgfc'
+import { defaultCgfcState, runCgfc, type CgfcLine, type CgfcState } from '../tools/cgfc'
 
 export type TermKind = 'in' | 'out' | 'err' | 'hint'
 
@@ -15,10 +15,7 @@ export interface TermLine {
 }
 
 export const useTerminal = defineStore('terminal', () => {
-  const lines = ref<TermLine[]>([
-    { kind: 'hint', text: `${VERSION_LINE}　几何 / 函数命令行` },
-    { kind: 'hint', text: 'g.shape 0,1 · g.method 0 · g.print 3,4,5　｜　f.type 0 · f.print 2,1 · f.calc 3　｜　cls · ver · exit' },
-  ])
+  const lines = ref<TermLine[]>([])
   const state = ref<CgfcState>(defaultCgfcState())
   const history = ref<string[]>([])
 

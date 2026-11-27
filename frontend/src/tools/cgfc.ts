@@ -59,7 +59,7 @@ const G_SHAPES: Record<string, string> = {
   '2,1': 'sector',
 }
 
-export const VERSION_LINE = 'CGFC 2.0.1'
+export const VERSION_LINE = 'CGFC 2.5.4f'
 
 export function defaultCgfcState(): CgfcState {
   return { shape: 'triangle', method: 'sss', func: 'linear', abs: 0, params: {}, ans: null }
@@ -130,7 +130,6 @@ export function runCgfc(raw: string, state: CgfcState): CgfcResult {
   if (lower === 'exit') return { lines: [], exit: true }
   if (lower === 'ver') {
     lines.push({ kind: 'out', text: VERSION_LINE })
-    lines.push({ kind: 'out', text: '几何与函数运算复用「柒幻 霜降」的解算器' })
     return { lines }
   }
   if (lower === 'ans') {
@@ -315,7 +314,7 @@ export function runCgfc(raw: string, state: CgfcState): CgfcResult {
       const def = FUNCS[read.values[0]]
       if (!def) return fail('函数编号超出范围（0..7）')
       state.func = def.key
-      state.abs = def.abs ? state.abs : 0
+      // 三种形态对所有函数都成立，换函数时保留当前形态。
       state.params = {}
       lines.push({ kind: 'out', text: `函数：${def.label}` })
       lines.push({ kind: 'out', text: `f.print 需要 ${def.fields.length} 个数字：${def.fields.map(f => f.label).join('，')}` })
@@ -327,7 +326,6 @@ export function runCgfc(raw: string, state: CgfcState): CgfcResult {
       if (read.values.length !== 1 || !isInt(read.values[0])) return fail('f.abs 需要一个整数（0 / 1 / 2）')
       const mode = read.values[0]
       if (mode < 0 || mode > 2) return fail('形态只能是 0（f(x)）、1（|f(x)|）、2（f(|x|)）')
-      if (mode !== 0 && !findFunc(state.func).abs) return fail(`${findFunc(state.func).label}没有 |f(x)| / f(|x|) 形态`)
       state.abs = mode
       lines.push({ kind: 'out', text: `形态：${['f(x)', '|f(x)|', 'f(|x|)'][mode]}` })
       return { lines }
@@ -369,4 +367,158 @@ export function runCgfc(raw: string, state: CgfcState): CgfcResult {
     default:
       return fail(`未知命令：${cmd}`)
   }
+}
+
+// ---------------------------------------------------------------- 参数提示
+//
+// 终端里敲命令时在输入框上方给一份提示：命令名可以补全，带固定取值的命令
+// （g.shape / g.method / f.type / f.abs）直接列出全部取值，↑↓ 切换、回车填入。
+// 只在这些命令上弹提示；g.print / f.print / f.calc 这类数值参数的命令不提示。
+
+export interface CgfcSuggestion {
+  /** 回车后填进输入框的整条命令 */
+  insert: string
+  /** 左侧展示的命令文本 */
+  label: string
+  /** 右侧说明 */
+  detail: string
+  /** 过滤用的参数值 */
+  value: string
+}
+
+interface CmdSpec {
+  name: string
+  /** 是否需要跟在命令后面的参数 */
+  takesArgs: boolean
+  desc: string
+  aliases?: string[]
+}
+
+const COMMANDS: CmdSpec[] = [
+  { name: 'sum', takesArgs: true, desc: '求和' },
+  { name: 'prod', takesArgs: true, desc: '连乘', aliases: ['product'] },
+  { name: 'pow', takesArgs: true, desc: 'a 的 b 次方' },
+  { name: 'log', takesArgs: true, desc: '以 a 为底 b 的对数' },
+  { name: 'perm', takesArgs: true, desc: '排列数 A(n,m)' },
+  { name: 'comb', takesArgs: true, desc: '组合数 C(n,m)' },
+  { name: 'sin', takesArgs: true, desc: '正弦（角度）' },
+  { name: 'cos', takesArgs: true, desc: '余弦（角度）' },
+  { name: 'tan', takesArgs: true, desc: '正切（角度）' },
+  { name: 'fac', takesArgs: true, desc: '阶乘' },
+  { name: 'abs', takesArgs: true, desc: '绝对值' },
+  { name: 'sqrt', takesArgs: true, desc: '平方根' },
+  { name: 'int', takesArgs: true, desc: '取整数部分' },
+  { name: 'mod', takesArgs: true, desc: '取余' },
+  { name: 'max', takesArgs: true, desc: '最大值' },
+  { name: 'min', takesArgs: true, desc: '最小值' },
+  { name: 'gcd', takesArgs: true, desc: '最大公约数' },
+  { name: 'lcm', takesArgs: true, desc: '最小公倍数' },
+  { name: 'g.shape', takesArgs: true, desc: '选择图形' },
+  { name: 'g.method', takesArgs: true, desc: '选择解法' },
+  { name: 'g.print', takesArgs: true, desc: '输出几何结果' },
+  { name: 'f.type', takesArgs: true, desc: '选择函数' },
+  { name: 'f.abs', takesArgs: true, desc: '选择形态' },
+  { name: 'f.print', takesArgs: true, desc: '设定参数并输出性质' },
+  { name: 'f.calc', takesArgs: true, desc: '求 f(x)' },
+  { name: 'rnd', takesArgs: false, desc: '1 到 100 的随机整数' },
+  { name: 'ans', takesArgs: false, desc: '上一次的数值结果' },
+  { name: 'cls', takesArgs: false, desc: '清屏' },
+  { name: 'ver', takesArgs: false, desc: '版本号' },
+  { name: 'exit', takesArgs: false, desc: '收起终端' },
+]
+
+const ABS_LABELS = ['y = f(x)', 'y = |f(x)|', 'y = f(|x|)']
+
+function matchesPrefix(spec: CmdSpec, typed: string): boolean {
+  if (!typed) return true
+  return spec.name.startsWith(typed) || (spec.aliases ?? []).some(alias => alias.startsWith(typed))
+}
+
+/** 带固定取值的命令：列出全部选项；其它命令没有可列的东西。 */
+function choicesOf(name: string, state: CgfcState, args: string): CgfcSuggestion[] {
+  const query = args.toLowerCase()
+  const keep = (list: CgfcSuggestion[]): CgfcSuggestion[] =>
+    query
+      ? list.filter(item => item.value.toLowerCase().startsWith(query) || item.detail.toLowerCase().includes(query))
+      : list
+
+  if (name === 'g.shape') {
+    return keep(
+      Object.entries(G_SHAPES).map(([value, key]) => ({
+        insert: `g.shape ${value}`,
+        label: `g.shape ${value}`,
+        detail: findShape(key).label,
+        value,
+      })),
+    )
+  }
+  if (name === 'g.method') {
+    const shape = findShape(state.shape)
+    return keep(
+      shape.methods.map((method, index) => ({
+        insert: `g.method ${index}`,
+        label: `g.method ${index}`,
+        detail: method.label,
+        value: String(index),
+      })),
+    )
+  }
+  if (name === 'f.type') {
+    return keep(
+      FUNCS.map((def, index) => ({
+        insert: `f.type ${index}`,
+        label: `f.type ${index}`,
+        detail: def.label,
+        value: String(index),
+      })),
+    )
+  }
+  if (name === 'f.abs') {
+    return keep(
+      ABS_LABELS.map((label, index) => ({
+        insert: `f.abs ${index}`,
+        label: `f.abs ${index}`,
+        detail: label,
+        value: String(index),
+      })),
+    )
+  }
+  return []
+}
+
+/**
+ * 根据当前输入给提示；没有可提示的内容时返回空数组，输入框上方就什么都不显示。
+ *
+ * 命令名还没写完时：如果只匹配到一个带固定取值的命令，直接展开它的取值，
+ * 这样 `g.shap` 和 `g.shape` 看到的是同一份列表。
+ */
+export function cgfcHint(input: string, state: CgfcState): CgfcSuggestion[] {
+  const text = input.replace(/^\s+/, '')
+  if (!text.trim()) return []
+
+  const space = text.search(/\s/)
+  const name = (space < 0 ? text : text.slice(0, space)).toLowerCase()
+  const args = space < 0 ? '' : text.slice(space + 1).trim()
+
+  if (space < 0) {
+    const spec = COMMANDS.find(item => item.name === name || item.aliases?.includes(name))
+    if (spec) return choicesOf(spec.name, state, '')
+
+    const hits = COMMANDS.filter(item => matchesPrefix(item, name))
+    const only = hits.length === 1 ? hits[0] : null
+    const values = only ? choicesOf(only.name, state, '') : []
+    if (values.length) return values
+    return hits.slice(0, 7).map(item => ({
+      insert: item.takesArgs ? `${item.name} ` : item.name,
+      label: item.name,
+      detail: item.desc,
+      value: item.name,
+    }))
+  }
+
+  const spec = COMMANDS.find(item => item.name === name || item.aliases?.includes(name))
+  if (!spec) return []
+  // 已经和某个取值完全一致时不再提示，回车直接执行。
+  const full = text.trim()
+  return choicesOf(spec.name, state, args).filter(item => item.insert !== full)
 }

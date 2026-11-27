@@ -5,7 +5,7 @@
  * 曲线由 `sampleCurve` 按极点切段后逐段描边，段与段之间不连线，
  * 因此正切、反比例在极点附近不会再出现一条竖直的「假线段」。
  */
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { fmt } from '../tools/geometry'
 import { horizontalAsymptote, niceStep, polesOf, sampleCurve, type FuncModel } from '../tools/function'
@@ -17,12 +17,17 @@ const props = defineProps<{
   point?: { x: number; y: number } | null
 }>()
 
-const W = 640
-const H = 440
 const PADL = 46
 const PADR = 18
 const PADT = 18
 const PADB = 32
+
+const root = ref<HTMLElement | null>(null)
+/** 画布就是面板的像素尺寸：viewBox 跟着容器走，坐标系才能铺满整块面板。 */
+const W = ref(640)
+const H = ref(440)
+const plotW = computed(() => Math.max(120, W.value - PADL - PADR))
+const plotH = computed(() => Math.max(100, H.value - PADT - PADB))
 
 const DEFAULT = { xMin: -10, xMax: 10, yMin: -6, yMax: 6 }
 const view = ref({ ...DEFAULT })
@@ -35,15 +40,28 @@ watch(
   },
 )
 
-const plotW = W - PADL - PADR
-const plotH = H - PADT - PADB
+let observer: ResizeObserver | null = null
+
+onMounted(() => {
+  const el = root.value
+  if (!el) return
+  const sync = () => {
+    W.value = Math.max(240, el.clientWidth)
+    H.value = Math.max(180, el.clientHeight)
+  }
+  sync()
+  observer = new ResizeObserver(sync)
+  observer.observe(el)
+})
+
+onBeforeUnmount(() => observer?.disconnect())
 
 function sx(x: number): number {
-  return PADL + ((x - view.value.xMin) / (view.value.xMax - view.value.xMin)) * plotW
+  return PADL + ((x - view.value.xMin) / (view.value.xMax - view.value.xMin)) * plotW.value
 }
 
 function sy(y: number): number {
-  return PADT + ((view.value.yMax - y) / (view.value.yMax - view.value.yMin)) * plotH
+  return PADT + ((view.value.yMax - y) / (view.value.yMax - view.value.yMin)) * plotH.value
 }
 
 function decimalsFor(step: number): number {
@@ -134,11 +152,11 @@ function reset(): void {
 function onWheel(event: WheelEvent): void {
   event.preventDefault()
   const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
-  const px = ((event.clientX - box.left) / box.width) * W
-  const py = ((event.clientY - box.top) / box.height) * H
+  const px = ((event.clientX - box.left) / box.width) * W.value
+  const py = ((event.clientY - box.top) / box.height) * H.value
   const anchor = {
-    x: view.value.xMin + ((px - PADL) / plotW) * (view.value.xMax - view.value.xMin),
-    y: view.value.yMax - ((py - PADT) / plotH) * (view.value.yMax - view.value.yMin),
+    x: view.value.xMin + ((px - PADL) / plotW.value) * (view.value.xMax - view.value.xMin),
+    y: view.value.yMax - ((py - PADT) / plotH.value) * (view.value.yMax - view.value.yMin),
   }
   zoom(event.deltaY > 0 ? 1.12 : 0.89, anchor)
 }
@@ -156,8 +174,8 @@ function onPointerDown(event: PointerEvent): void {
 function onPointerMove(event: PointerEvent): void {
   if (!dragFrom) return
   const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
-  const unitX = ((event.clientX - dragFrom.x) / box.width) * W / plotW
-  const unitY = ((event.clientY - dragFrom.y) / box.height) * H / plotH
+  const unitX = ((event.clientX - dragFrom.x) / box.width) * (W.value / plotW.value)
+  const unitY = ((event.clientY - dragFrom.y) / box.height) * (H.value / plotH.value)
   const dx = -unitX * (dragFrom.view.xMax - dragFrom.view.xMin)
   const dy = unitY * (dragFrom.view.yMax - dragFrom.view.yMin)
   view.value = {
@@ -177,7 +195,7 @@ function endDrag(event: PointerEvent): void {
 </script>
 
 <template>
-  <div class="plot">
+  <div ref="root" class="plot">
     <svg
       :viewBox="`0 0 ${W} ${H}`"
       role="img"

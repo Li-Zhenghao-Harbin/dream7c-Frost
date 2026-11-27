@@ -21,8 +21,6 @@ export interface FuncDef {
   key: FuncKey
   label: string
   fields: FuncField[]
-  /** 是否提供 |f(x)| / f(|x|) 两种形态（与原版一致：只有一次、二次、指数、对数、反比例有）。 */
-  abs: boolean
 }
 
 export interface FuncRow {
@@ -45,7 +43,6 @@ export const FUNCS: FuncDef[] = [
       { key: 'k', label: 'k', required: true },
       { key: 'b', label: 'b' },
     ],
-    abs: true,
   },
   {
     key: 'quadratic',
@@ -55,7 +52,6 @@ export const FUNCS: FuncDef[] = [
       { key: 'b', label: 'b' },
       { key: 'c', label: 'c' },
     ],
-    abs: true,
   },
   {
     key: 'sin',
@@ -66,7 +62,6 @@ export const FUNCS: FuncDef[] = [
       { key: 'p', label: 'Φ' },
       { key: 'm', label: 'M' },
     ],
-    abs: false,
   },
   {
     key: 'cos',
@@ -77,7 +72,6 @@ export const FUNCS: FuncDef[] = [
       { key: 'p', label: 'Φ' },
       { key: 'm', label: 'M' },
     ],
-    abs: false,
   },
   {
     key: 'tan',
@@ -88,7 +82,6 @@ export const FUNCS: FuncDef[] = [
       { key: 'p', label: 'Φ' },
       { key: 'm', label: 'M' },
     ],
-    abs: false,
   },
   {
     key: 'exp',
@@ -97,7 +90,6 @@ export const FUNCS: FuncDef[] = [
       { key: 'a', label: 'a', required: true },
       { key: 'm', label: 'M' },
     ],
-    abs: true,
   },
   {
     key: 'log',
@@ -106,7 +98,6 @@ export const FUNCS: FuncDef[] = [
       { key: 'a', label: '底数 a', required: true },
       { key: 'm', label: 'M' },
     ],
-    abs: true,
   },
   {
     key: 'inverse',
@@ -116,7 +107,6 @@ export const FUNCS: FuncDef[] = [
       { key: 'a', label: 'a' },
       { key: 'm', label: 'M' },
     ],
-    abs: true,
   },
 ]
 
@@ -180,7 +170,7 @@ export function missingFields(draft: FunctionDraft): string[] {
 
 export function modelOf(draft: FunctionDraft): FuncModel {
   const def = findFunc(draft.type)
-  return { key: def.key, params: paramsOf(draft), abs: def.abs ? Number(draft.abs) || 0 : 0 }
+  return { key: def.key, params: paramsOf(draft), abs: Number(draft.abs) || 0 }
 }
 
 // ---------------------------------------------------------------- 解析式
@@ -242,7 +232,8 @@ function innerText(key: FuncKey, p: Record<string, number>, xs: string): string 
     case 'linear':
       return joinTerms([term(p.k, xs), term(p.b, '')])
     case 'quadratic':
-      return joinTerms([term(p.a, `${xs}²`), term(p.b, xs), term(p.c, '')])
+      // |x|² 就是 x²，二次项的括号可以省掉。
+      return joinTerms([term(p.a, 'x²'), term(p.b, xs), term(p.c, '')])
     case 'sin':
       return joinTerms([term(p.A, `sin(${phaseText(p.w, xs, p.p)})`), term(p.m, '')])
     case 'cos':
@@ -274,36 +265,56 @@ function normalized(key: FuncKey, p: Record<string, number>): Record<string, num
   return { ...p, A: -p.A, w: -w, p: -p.p }
 }
 
+/** 不带形态的 f(x)：形态（|f(x)| / f(|x|)）在 `evalAt` 里再套一层。 */
+function valueAt(key: FuncKey, p: Record<string, number>, x: number): number {
+  switch (key) {
+    case 'linear':
+      return p.k * x + p.b
+    case 'quadratic':
+      return p.a * x * x + p.b * x + p.c
+    case 'sin':
+      return p.A * Math.sin(p.w * x + p.p) + p.m
+    case 'cos':
+      return p.A * Math.cos(p.w * x + p.p) + p.m
+    case 'tan':
+      return p.A * Math.tan(p.w * x + p.p) + p.m
+    case 'exp':
+      return Math.pow(p.a, x) + p.m
+    case 'log':
+      return (x > 0 ? Math.log(x) / Math.log(p.a) : NaN) + p.m
+    default:
+      return p.k / (x + p.a) + p.m
+  }
+}
+
+/** f'(x)（不带形态）；|f(x)| / f(|x|) 的导数在 `slopeAt` 里按链式法则补。 */
+function slopeBase(key: FuncKey, p: Record<string, number>, x: number): number {
+  switch (key) {
+    case 'linear':
+      return p.k
+    case 'quadratic':
+      return 2 * p.a * x + p.b
+    case 'sin':
+      return p.A * p.w * Math.cos(p.w * x + p.p)
+    case 'cos':
+      return -p.A * p.w * Math.sin(p.w * x + p.p)
+    case 'tan': {
+      const c = Math.cos(p.w * x + p.p)
+      return (p.A * p.w) / (c * c)
+    }
+    case 'exp':
+      return Math.log(p.a) * Math.pow(p.a, x)
+    case 'log':
+      return x > 0 ? 1 / (x * Math.log(p.a)) : NaN
+    default:
+      return -p.k / ((x + p.a) * (x + p.a))
+  }
+}
+
 export function evalAt(model: FuncModel, x: number): number {
   const p = normalized(model.key, model.params)
   const at = model.abs === 2 ? Math.abs(x) : x
-  let y: number
-  switch (model.key) {
-    case 'linear':
-      y = p.k * at + p.b
-      break
-    case 'quadratic':
-      y = p.a * at * at + p.b * at + p.c
-      break
-    case 'sin':
-      y = p.A * Math.sin(p.w * at + p.p) + p.m
-      break
-    case 'cos':
-      y = p.A * Math.cos(p.w * at + p.p) + p.m
-      break
-    case 'tan':
-      y = p.A * Math.tan(p.w * at + p.p) + p.m
-      break
-    case 'exp':
-      y = Math.pow(p.a, at) + p.m
-      break
-    case 'log':
-      y = (at > 0 ? Math.log(at) / Math.log(p.a) : NaN) + p.m
-      break
-    default:
-      y = p.k / (at + p.a) + p.m
-      break
-  }
+  const y = valueAt(model.key, p, at)
   return model.abs === 1 ? Math.abs(y) : y
 }
 
@@ -319,6 +330,11 @@ export function polesOf(model: FuncModel): number[] {
   } else if (model.key === 'log') {
     poles.push(0)
   } else if (model.key === 'inverse') {
+    if (model.abs === 2) {
+      // f(|x|) 只在 |x| + a = 0 时断开：a > 0 永远不成立，a = 0 断在 0，a < 0 断在 ±(-a)。
+      if (p.a < 0) return [p.a, -p.a]
+      return p.a === 0 ? [0] : []
+    }
     poles.push(-p.a)
   }
   if (model.abs === 2 && poles.length) {
@@ -331,18 +347,28 @@ export function polesOf(model: FuncModel): number[] {
   return poles
 }
 
-/** 水平渐近线：只有指数与反比例有，其余返回 null。 */
+/** 水平渐近线：反比例两支、指数远端各有一条；|f(x)| 把高度折成正的。 */
 export function horizontalAsymptote(model: FuncModel): number | null {
-  if (model.abs !== 0) return null
   const p = normalized(model.key, model.params)
-  if (model.key === 'exp' || model.key === 'inverse') return p.m
+  if (model.key === 'inverse') return model.abs === 1 ? Math.abs(p.m) : p.m
+  if (model.key === 'exp') {
+    if (model.abs === 1) return Math.abs(p.m)
+    // f(|x|)：底数大于 1 时随 |x| 增大趋于 +∞，没有水平渐近线。
+    if (model.abs === 2) return p.a < 1 ? p.m : null
+    return p.m
+  }
   return null
 }
 
 // ---------------------------------------------------------------- 性质
 
-function rangeInterval(low: number, high: number, closedLow: boolean, closedHigh: boolean): string {
-  return `${closedLow ? '[' : '('}${fmt(low)}, ${fmt(high)}${closedHigh ? ']' : ')'}`
+function isTrigKey(key: FuncKey): boolean {
+  return key === 'sin' || key === 'cos' || key === 'tan'
+}
+
+function tanDomain(p: Record<string, number>): string {
+  if (!(p.w > 0)) return 'R'
+  return `x ≠ ${fmt((Math.PI / 2 - p.p) / p.w)} + ${fmt(Math.PI / p.w)}k（k ∈ Z）`
 }
 
 /**
@@ -356,6 +382,232 @@ function monotonic(grow: string, shrink: string): string {
   return lines.length ? lines.join('\n') : '无'
 }
 
+interface MonoPiece {
+  a: number
+  b: number
+  openA: boolean
+  openB: boolean
+  dir: number
+}
+
+/** 一个区间写成 `[a, b]` / `(-∞, b]` 等。 */
+function intervalText(piece: MonoPiece): string {
+  if (piece.a === -Infinity && piece.b === Infinity) return 'R'
+  const a = piece.a === -Infinity ? '-∞' : fmt(piece.a)
+  const b = piece.b === Infinity ? '+∞' : fmt(piece.b)
+  return `${piece.openA ? '(' : '['}${a}, ${b}${piece.openB ? ')' : ']'}`
+}
+
+/** 同向且相接（接点不是极点）的区间并成一段。 */
+function mergePieces(pieces: MonoPiece[], poles: number[]): MonoPiece[] {
+  const out: MonoPiece[] = []
+  for (const piece of pieces) {
+    const last = out[out.length - 1]
+    const joint =
+      last &&
+      last.dir === piece.dir &&
+      Math.abs(last.b - piece.a) < 1e-9 &&
+      !poles.some(pole => Math.abs(pole - piece.a) < 1e-9)
+    if (joint) {
+      last.b = piece.b
+      last.openB = piece.openB
+      continue
+    }
+    out.push({ ...piece })
+  }
+  return out
+}
+
+function piecesText(pieces: MonoPiece[]): string {
+  const grow = pieces.filter(piece => piece.dir > 0).map(intervalText).join('，')
+  const shrink = pieces.filter(piece => piece.dir < 0).map(intervalText).join('，')
+  return monotonic(grow, shrink)
+}
+
+/** f 自身的方向变化点：零点、极值点、极点。 */
+function baseBreaks(model: FuncModel): number[] {
+  const p = normalized(model.key, model.params)
+  switch (model.key) {
+    case 'linear':
+      return p.k === 0 ? [] : [-p.b / p.k]
+    case 'quadratic': {
+      const out = [-p.b / (2 * p.a)]
+      const delta = p.b * p.b - 4 * p.a * p.c
+      if (delta > 1e-9) {
+        const root = Math.sqrt(delta)
+        out.push((-p.b - root) / (2 * p.a), (-p.b + root) / (2 * p.a))
+      }
+      return out
+    }
+    case 'exp':
+      return p.m < 0 ? [Math.log(-p.m) / Math.log(p.a)] : []
+    case 'log':
+      return [0, Math.pow(p.a, -p.m)]
+    default:
+      // 反比例：极点 -a，零点 -a - k/M（M = 0 时没有零点）。
+      return p.m === 0 ? [-p.a] : [-p.a, -p.a - p.k / p.m]
+  }
+}
+
+/** 形态下的方向变化点：f(|x|) 要镜像一份，并在 0 处折一次。 */
+function absBreaks(model: FuncModel): number[] {
+  const base = baseBreaks(model)
+  const raw = new Set<number>()
+  if (model.abs === 2) {
+    raw.add(0)
+    for (const x of base) {
+      if (Math.abs(x) > 1e-12) {
+        raw.add(Math.abs(x))
+        raw.add(-Math.abs(x))
+      }
+    }
+  } else {
+    for (const x of base) raw.add(x)
+  }
+  const out: number[] = []
+  for (const x of [...raw].sort((a, b) => a - b)) {
+    if (!out.length || Math.abs(x - out[out.length - 1]) > 1e-9) out.push(x)
+  }
+  return out
+}
+
+/** 带形态的导数：|f(x)| 把符号折过来，f(|x|) 按链式法则乘 sign(x)。 */
+function slopeAt(model: FuncModel, x: number): number {
+  const p = normalized(model.key, model.params)
+  if (model.abs === 2) {
+    return slopeBase(model.key, p, Math.abs(x)) * (x < 0 ? -1 : 1)
+  }
+  const base = slopeBase(model.key, p, x)
+  return model.abs === 1 ? Math.sign(valueAt(model.key, p, x)) * base : base
+}
+
+/** 非周期函数在 |f(x)| / f(|x|) 形态下的单调区间。 */
+function piecewiseMono(model: FuncModel): string {
+  const breaks = absBreaks(model).filter(Number.isFinite)
+  const poles = polesOf(model)
+  const bounds = [-Infinity, ...breaks, Infinity]
+  const pieces: MonoPiece[] = []
+  for (let i = 0; i + 1 < bounds.length; i += 1) {
+    const a = bounds[i]
+    const b = bounds[i + 1]
+    if (b - a < 1e-9) continue
+    const mid = a === -Infinity ? b - 1 : b === Infinity ? a + 1 : (a + b) / 2
+    const dir = Math.sign(slopeAt(model, mid))
+    if (!dir) continue
+    pieces.push({
+      a,
+      b,
+      openA: a === -Infinity || poles.some(pole => Math.abs(pole - a) < 1e-9),
+      openB: b === Infinity || poles.some(pole => Math.abs(pole - b) < 1e-9),
+      dir,
+    })
+  }
+  return piecesText(mergePieces(pieces, poles))
+}
+
+/**
+ * 单调性用的周期：|f(x)| 在 sin / cos 且 M = 0 时减半；
+ * f(|x|) 整体不周期，但 x ≥ 0 那半边仍是 f 的周期。
+ */
+function absPeriodOf(model: FuncModel): number | null {
+  if (!isTrigKey(model.key)) return null
+  const p = normalized(model.key, model.params)
+  if (!(p.w > 0)) return null
+  if (model.key === 'tan') return Math.PI / p.w
+  if (model.abs === 1 && p.m === 0) return Math.PI / p.w
+  return (2 * Math.PI) / p.w
+}
+
+function mod(value: number, base: number): number {
+  const rest = value % base
+  return rest < 0 ? rest + base : rest
+}
+
+/** 一个周期内的方向变化点（x 坐标，落在 [0, period)）。 */
+function trigMarks(model: FuncModel, period: number): number[] {
+  const p = normalized(model.key, model.params)
+  const base = model.key === 'tan' ? Math.PI : 2 * Math.PI
+  const us: number[] = []
+  if (model.key === 'tan') {
+    us.push(Math.atan(-p.m / p.A), Math.PI / 2)
+  } else {
+    const target = -p.m / p.A
+    if (model.key === 'cos') {
+      // cos 的极值点在 kπ，零点在 ±arccos(-M/A)。
+      for (let k = 0; k < 4; k += 1) us.push(k * Math.PI)
+      if (Math.abs(target) <= 1) {
+        const angle = Math.acos(target)
+        us.push(angle, 2 * Math.PI - angle)
+      }
+    } else {
+      // sin 的极值点在 π/2 + kπ，零点在 asin(-M/A) 与 π - asin(-M/A)。
+      for (let k = 0; k < 4; k += 1) us.push(Math.PI / 2 + k * Math.PI)
+      if (Math.abs(target) <= 1) {
+        const angle = Math.asin(target)
+        us.push(angle, Math.PI - angle)
+      }
+    }
+  }
+  const xs = us.map(u => mod(mod(u - p.p, base) / p.w, period)).sort((a, b) => a - b)
+  const out: number[] = []
+  for (const x of xs) {
+    if (!out.length || Math.abs(x - out[out.length - 1]) > 1e-9) out.push(x)
+  }
+  return out
+}
+
+function trigPolesInPeriod(model: FuncModel, period: number): number[] {
+  const p = normalized(model.key, model.params)
+  if (model.key !== 'tan' || !(p.w > 0)) return []
+  return [mod(mod(Math.PI / 2 - p.p, Math.PI) / p.w, period)]
+}
+
+function trigPieces(model: FuncModel, period: number): MonoPiece[] {
+  const poles = trigPolesInPeriod(model, period)
+  const bounds: number[] = []
+  for (const x of [0, ...trigMarks(model, period), period]) {
+    if (!bounds.length || Math.abs(x - bounds[bounds.length - 1]) > 1e-9) bounds.push(x)
+  }
+  const pieces: MonoPiece[] = []
+  for (let i = 0; i + 1 < bounds.length; i += 1) {
+    const a = bounds[i]
+    const b = bounds[i + 1]
+    if (b - a < 1e-9) continue
+    const dir = Math.sign(slopeAt(model, (a + b) / 2))
+    if (!dir) continue
+    pieces.push({
+      a,
+      b,
+      openA: poles.some(pole => Math.abs(pole - a) < 1e-9),
+      openB: poles.some(pole => Math.abs(pole - b) < 1e-9),
+      dir,
+    })
+  }
+  return mergePieces(pieces, poles)
+}
+
+/** |f(x)| 在整个实轴上的单调区间，写成「区间 + 周期 k」。 */
+function trigMonoWhole(model: FuncModel): string {
+  const period = absPeriodOf(model)
+  if (!period) return ''
+  const pieces = trigPieces(model, period)
+  const suffix = ` + ${fmt(period)}k`
+  const grow = pieces.filter(piece => piece.dir > 0).map(piece => `${intervalText(piece)}${suffix}`).join('，')
+  const shrink = pieces.filter(piece => piece.dir < 0).map(piece => `${intervalText(piece)}${suffix}`).join('，')
+  return monotonic(grow, shrink)
+}
+
+/** f(|x|)：只给 x ≥ 0 的区间，x ≤ 0 由偶函数对称得到。 */
+function trigMonoHalf(model: FuncModel): string {
+  const period = absPeriodOf(model)
+  if (!period) return ''
+  const pieces = trigPieces(model, period)
+  const suffix = ` + ${fmt(period)}k`
+  const grow = pieces.filter(piece => piece.dir > 0).map(piece => `${intervalText(piece)}${suffix}`).join('，')
+  const shrink = pieces.filter(piece => piece.dir < 0).map(piece => `${intervalText(piece)}${suffix}`).join('，')
+  return monotonic(grow ? `x ≥ 0：${grow}` : '', shrink ? `x ≥ 0：${shrink}` : '')
+}
+
 export function describeFunction(model: FuncModel): FuncRow[] {
   const p = normalized(model.key, model.params)
   const rows: FuncRow[] = [{ label: '解析式', value: formulaText(model.key, model.params, model.abs) }]
@@ -363,6 +615,16 @@ export function describeFunction(model: FuncModel): FuncRow[] {
   if (model.abs !== 0) {
     rows.push({ label: '定义域', value: domainText(model) })
     rows.push({ label: '值域', value: rangeOf(model) })
+    if (model.abs === 2) rows.push({ label: '奇偶性', value: '偶函数' })
+    const mono =
+      model.abs === 2 && isTrigKey(model.key)
+        ? trigMonoHalf(model)
+        : model.abs === 1 && isTrigKey(model.key)
+          ? trigMonoWhole(model)
+          : piecewiseMono(model)
+    if (mono) rows.push({ label: '单调性', value: mono })
+    const period = absPeriodOf(model)
+    if (period && model.abs === 1) rows.push({ label: '最小正周期', value: `T = ${fmt(period)}` })
     return rows
   }
 
@@ -412,7 +674,7 @@ export function describeFunction(model: FuncModel): FuncRow[] {
       const name = model.key === 'sin' ? 'sin' : model.key === 'cos' ? 'cos' : 'tan'
       rows.push({
         label: '定义域',
-        value: model.key === 'tan' ? `x ≠ ${fmt((Math.PI / 2 - p.p) / p.w)} + ${fmt(Math.PI / Math.abs(p.w))}k（k ∈ Z）` : 'R',
+        value: model.key === 'tan' ? tanDomain(p) : 'R',
       })
       rows.push({ label: '值域', value: model.key === 'tan' ? 'R' : `[${fmt(p.m - amp)}, ${fmt(p.m + amp)}]` })
       rows.push({ label: '最小正周期', value: `T = ${fmt(period)}` })
@@ -471,7 +733,7 @@ export function describeFunction(model: FuncModel): FuncRow[] {
     }
     default: {
       rows.push({ label: '定义域', value: `x ≠ ${fmt(-p.a)}` })
-      rows.push({ label: '值域', value: `y ≠ ${fmt(p.m)}` })
+      rows.push({ label: '值域', value: `(-∞, ${fmt(p.m)}) ∪ (${fmt(p.m)}, +∞)` })
       rows.push({ label: '渐近线', value: `x = ${fmt(-p.a)}，y = ${fmt(p.m)}` })
       rows.push({ label: '对称中心', value: `(${fmt(-p.a)}, ${fmt(p.m)})` })
       const pole = fmt(-p.a)
@@ -486,6 +748,8 @@ export function describeFunction(model: FuncModel): FuncRow[] {
 /** 定义域：只用集合或不等式表达，不带说明文字。 */
 function domainText(model: FuncModel): string {
   const p = normalized(model.key, model.params)
+  // tan 的断点与形态无关：f(|x|) 只是把两支对称过来。
+  if (model.key === 'tan') return tanDomain(p)
   if (model.abs === 2) {
     if (model.key === 'log') return 'x ≠ 0'
     if (model.key === 'inverse') {
@@ -517,6 +781,17 @@ function rangeOf(model: FuncModel): string {
         if (p.a > 0) return vy <= 0 ? '[0, +∞)' : `[${fmt(vy)}, +∞)`
         return vy >= 0 ? `[0, ${fmt(vy)}]` : `[${fmt(-vy)}, +∞)`
       }
+      case 'sin':
+      case 'cos': {
+        const low = p.m - Math.abs(p.A)
+        const high = p.m + Math.abs(p.A)
+        if (low >= -1e-9) return `[${fmt(Math.max(low, 0))}, ${fmt(high)}]`
+        if (high <= 1e-9) return `[${fmt(-high)}, ${fmt(-low)}]`
+        return `[0, ${fmt(Math.max(-low, high))}]`
+      }
+      case 'tan':
+        // tan 取遍整个实数轴，折成正的之后就是 [0, +∞)。
+        return '[0, +∞)'
       case 'exp':
         return p.m >= 0 ? `(${fmt(p.m)}, +∞)` : '[0, +∞)'
       case 'inverse':
@@ -529,6 +804,11 @@ function rangeOf(model: FuncModel): string {
   }
 
   // y = f(|x|)：只保留 x ≥ 0 的那一半，再关于 y 轴对称。
+  if (model.key === 'sin' || model.key === 'cos') {
+    // t = ω|x| + φ 仍然跑遍整个周期，值域与 f 相同。
+    return `[${fmt(p.m - Math.abs(p.A))}, ${fmt(p.m + Math.abs(p.A))}]`
+  }
+  if (model.key === 'tan') return 'R'
   if (model.key === 'linear') return p.k > 0 ? `[${fmt(p.b)}, +∞)` : `(-∞, ${fmt(p.b)}]`
   if (model.key === 'quadratic') {
     const v = vertexOf(p)

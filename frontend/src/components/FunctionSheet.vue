@@ -71,7 +71,6 @@ function setType(event: Event): void {
   const next = findFunc((event.target as HTMLSelectElement).value)
   draft.value.type = next.key
   draft.value.params = {}
-  if (!next.abs) draft.value.abs = 0
 }
 
 function setAbs(event: Event): void {
@@ -104,7 +103,7 @@ async function copyResult(): Promise<void> {
           <option v-for="item in FUNCS" :key="item.key" :value="item.key">{{ item.label }}</option>
         </select>
       </label>
-      <label v-if="def.abs" class="field">
+      <label class="field">
         <span>形态</span>
         <select class="fr-select" :value="draft.abs" @change="setAbs">
           <option v-for="mode in ABS_MODES" :key="mode.value" :value="mode.value">{{ mode.label }}</option>
