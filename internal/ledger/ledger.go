@@ -150,22 +150,23 @@ func (s *Store) Settle(order model.LedgerOrder) (model.LedgerSettlement, error) 
 	return s.settleLocked(order)
 }
 
-// SaveSettlement 结算后把每条 > 0 的应付记录追加进历史并落盘。
-func (s *Store) SaveSettlement(order model.LedgerOrder) (model.LedgerSettlement, error) {
+// SaveSettlement 结算后把每条 > 0 的应付记录按 date 追加进历史并落盘。
+// date 为空或格式不对时用今天。
+func (s *Store) SaveSettlement(order model.LedgerOrder, date string) (model.LedgerSettlement, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	settlement, err := s.settleLocked(order)
 	if err != nil {
 		return model.LedgerSettlement{}, err
 	}
-	today := time.Now().Format("2006-01-02")
+	day := settlementDate(date)
 	added := 0
 	for _, row := range settlement.Rows {
 		amount, err := num.Parse(row.Amount)
 		if err != nil || !amount.IsPositive() {
 			continue
 		}
-		s.history = append(s.history, historyEntry{User: row.Member, Date: today, Price: row.Amount})
+		s.history = append(s.history, historyEntry{User: row.Member, Date: day, Price: row.Amount})
 		added++
 	}
 	if err := s.flushLocked(); err != nil {
@@ -233,6 +234,7 @@ func (s *Store) Statistics(member, group string, year, month int) model.LedgerSt
 
 	totals := make([]decimal.Decimal, 12)
 	days := make([]decimal.Decimal, 31)
+	yearTotals := make(map[int]decimal.Decimal, len(out.Years))
 	sum := decimal.Zero
 	records := make([]model.LedgerRecord, 0, 8)
 	for _, entry := range s.history {
@@ -257,6 +259,9 @@ func (s *Store) Statistics(member, group string, year, month int) model.LedgerSt
 		if d >= 1 && d <= 31 {
 			days[d-1] = days[d-1].Add(amount)
 		}
+		if year == 0 {
+			yearTotals[y] = yearTotals[y].Add(amount)
+		}
 		sum = sum.Add(amount)
 		records = append(records, model.LedgerRecord{Date: entry.Date, Member: entry.User, Amount: money(amount)})
 	}
@@ -277,6 +282,15 @@ func (s *Store) Statistics(member, group string, year, month int) model.LedgerSt
 	}
 	for i, value := range days {
 		out.Days[i] = money(value)
+	}
+	// 全部年份时补齐柱状图的年度序列：按年份升序，空年补 0。
+	if year == 0 {
+		ascending := append([]int(nil), out.Years...)
+		sort.Ints(ascending)
+		out.Yearly = make([]model.LedgerYear, 0, len(ascending))
+		for _, y := range ascending {
+			out.Yearly = append(out.Yearly, model.LedgerYear{Year: y, Amount: money(yearTotals[y])})
+		}
 	}
 	out.Records = records
 	out.Total = money(sum)
@@ -606,6 +620,14 @@ func validShares(shares []int, size int) []int {
 }
 
 // splitDate 拆出年、月、日；分隔符 / 与 - 都认。
+// settlementDate 把前端选的结账日期规整成 YYYY-MM-DD；空值或格式不对时用今天。
+func settlementDate(date string) string {
+	if parsed, err := time.Parse("2006-01-02", strings.TrimSpace(date)); err == nil {
+		return parsed.Format("2006-01-02")
+	}
+	return time.Now().Format("2006-01-02")
+}
+
 func splitDate(date string) (int, int, int) {
 	parts := strings.Split(strings.TrimSpace(strings.ReplaceAll(date, "/", "-")), "-")
 	if len(parts) < 2 {

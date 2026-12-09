@@ -166,10 +166,15 @@ export interface LedgerRecord {
   amount: string
 }
 
-/** month 为 0 表示全年（按月汇总）；选了月份时 days 才是按日汇总。 */
 /** 饼图的一块：某个成员在当前筛选范围内的支出。 */
 export interface LedgerSlice {
   member: string
+  amount: string
+}
+
+/** 「全部年份」视图里某一年该成员的支出合计，给柱状图用。 */
+export interface LedgerYear {
+  year: number
   amount: string
 }
 
@@ -183,6 +188,8 @@ export interface LedgerStats {
   month: number
   months: string[]
   days: string[]
+  /** 只在 year 为 0（全部年份）时填充，按年份升序。 */
+  yearly: LedgerYear[]
   records: LedgerRecord[]
   /** 当前群组各成员的支出分布，给饼图用；与明细同一年月口径。 */
   slices: LedgerSlice[]

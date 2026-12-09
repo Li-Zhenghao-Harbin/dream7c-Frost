@@ -259,7 +259,7 @@ func TestLedgerBindings(t *testing.T) {
 	if settlement.Total != "100.00" || settlement.Saved != 0 {
 		t.Fatalf("只结算不应写历史: %+v", settlement)
 	}
-	saved, err := a.SaveLedgerSettlement(order)
+	saved, err := a.SaveLedgerSettlement(order, "2024-04-01")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -269,11 +269,11 @@ func TestLedgerBindings(t *testing.T) {
 	if entries := a.GetLedger().Entries; entries != 3 {
 		t.Fatalf("历史条数 = %d", entries)
 	}
-	stats := a.LedgerStatistics("李四", "家", a.GetLedger().Years[0], 0)
+	stats := a.LedgerStatistics("李四", "家", 2024, 0)
 	if stats.Empty || stats.Total != "33.33" || len(stats.Records) != 1 {
 		t.Fatalf("统计 = %+v", stats)
 	}
-	if got := a.LedgerStatistics("李四", "家", a.GetLedger().Years[0], 0).Members; len(got) != 4 {
+	if got := a.LedgerStatistics("李四", "家", 2024, 0).Members; len(got) != 4 {
 		t.Fatalf("成员并集 = %+v", got)
 	}
 	if _, err := os.Stat(filepath.Join(os.Getenv("APPDATA"), "dream7c Frost", "ledger.json")); err != nil {

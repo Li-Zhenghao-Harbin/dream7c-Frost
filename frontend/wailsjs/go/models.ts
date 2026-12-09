@@ -473,6 +473,20 @@ export namespace model {
 	        this.amount = source["amount"];
 	    }
 	}
+	export class LedgerYear {
+	    year: number;
+	    amount: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LedgerYear(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.year = source["year"];
+	        this.amount = source["amount"];
+	    }
+	}
 	export class LedgerStats {
 	    members: string[];
 	    groups: string[];
@@ -483,6 +497,7 @@ export namespace model {
 	    month: number;
 	    months: string[];
 	    days: string[];
+	    yearly: LedgerYear[];
 	    records: LedgerRecord[];
 	    slices: LedgerSlice[];
 	    sliceTotal: string;
@@ -504,6 +519,7 @@ export namespace model {
 	        this.month = source["month"];
 	        this.months = source["months"];
 	        this.days = source["days"];
+	        this.yearly = this.convertValues(source["yearly"], LedgerYear);
 	        this.records = this.convertValues(source["records"], LedgerRecord);
 	        this.slices = this.convertValues(source["slices"], LedgerSlice);
 	        this.sliceTotal = source["sliceTotal"];
@@ -529,6 +545,7 @@ export namespace model {
 		    return a;
 		}
 	}
+	
 	
 	export class SolsticeStep {
 	    command: string;

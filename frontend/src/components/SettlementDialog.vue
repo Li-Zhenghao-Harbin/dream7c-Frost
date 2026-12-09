@@ -25,6 +25,15 @@ const saved = computed(() => (settlement.value?.saved ?? 0) > 0)
         <span class="label">总金额</span>
         <span class="value money">{{ settlement.total }}</span>
       </div>
+      <div class="cell">
+        <span class="label">结账日期</span>
+        <input
+          v-model="ledger.settleDate"
+          class="fr-input date"
+          type="date"
+          :disabled="saved || ledger.busy"
+        />
+      </div>
     </div>
 
     <div class="table">
@@ -37,14 +46,19 @@ const saved = computed(() => (settlement.value?.saved ?? 0) > 0)
           {{ row.member }}
           <span v-if="row.payer" class="tag">支付者</span>
         </span>
-        <span class="right money" :class="{ zero: row.amount === '0.00' }">
+        <span class="amount money" :class="{ zero: row.amount === '0.00' }">
           {{ row.amount === '0.00' ? '无需支付' : row.amount }}
         </span>
       </div>
     </div>
 
     <template #footer>
-      <button class="fr-btn primary" type="button" :disabled="saved || ledger.busy" @click="ledger.saveSettlement()">
+      <button
+        class="fr-btn primary"
+        type="button"
+        :disabled="saved || ledger.busy || !ledger.settleDate"
+        @click="ledger.saveSettlement()"
+      >
         {{ saved ? '已保存到历史' : '保存到历史' }}
       </button>
     </template>
@@ -82,6 +96,27 @@ const saved = computed(() => (settlement.value?.saved ?? 0) > 0)
 
 .money {
   font-variant-numeric: tabular-nums;
+}
+
+/* 日期框与旁边三格的数值同一视觉层级：去掉输入框的边框厚度，只留内容 */
+.cell .date {
+  height: 24px;
+  padding: 0 6px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--fr-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cell .date:hover,
+.cell .date:focus {
+  border-color: var(--fr-border);
+  background: var(--fr-surface);
+}
+
+.cell .date:disabled {
+  color: var(--fr-muted);
 }
 
 .table {
@@ -128,8 +163,9 @@ const saved = computed(() => (settlement.value?.saved ?? 0) > 0)
   font-size: 10.5px;
 }
 
-.right {
-  text-align: right;
+/* 应付列与列头一样左对齐，和统计明细表的口径一致 */
+.amount {
+  text-align: left;
 }
 
 .zero {

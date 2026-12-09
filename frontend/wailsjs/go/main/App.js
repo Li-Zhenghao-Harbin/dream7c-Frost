@@ -146,8 +146,8 @@ export function SaveLedgerGroups(arg1) {
   return window['go']['main']['App']['SaveLedgerGroups'](arg1);
 }
 
-export function SaveLedgerSettlement(arg1) {
-  return window['go']['main']['App']['SaveLedgerSettlement'](arg1);
+export function SaveLedgerSettlement(arg1, arg2) {
+  return window['go']['main']['App']['SaveLedgerSettlement'](arg1, arg2);
 }
 
 export function SaveSettings(arg1) {

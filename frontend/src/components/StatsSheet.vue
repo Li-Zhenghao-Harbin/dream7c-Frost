@@ -1,9 +1,12 @@
 <script setup lang="ts">
 /**
  * 分账 · 统计页（编辑区里的标签页，不是弹窗）。
- * 三种展示方式共用一套筛选：成员 / 年份 / 月份，饼图换成按群组看。
+ * 三种展示方式共用一套筛选：成员 / 年份，饼图换成按群组看。
+ *
+ * 柱状图分两档：年份选「全部」时每年一根柱（一屏最多 12 根，多了横向滚动），
+ * 选定某一年时显示该年 12 个月。
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { useLedger } from '../stores/ledger'
 import type { DocState } from '../stores/workspace'
@@ -27,14 +30,6 @@ onMounted(() => void ledger.reloadStats())
 
 const stats = computed(() => ledger.stats)
 const records = computed(() => stats.value?.records ?? [])
-const month = computed(() => stats.value?.month ?? 0)
-
-/** 全年看 12 个月，选了月份就看这个月的每一天；年份选「全部」时跨年汇总。 */
-const dayCount = computed(() => {
-  const data = stats.value
-  if (!data || data.month === 0) return 12
-  return new Date(data.year, data.month, 0).getDate()
-})
 
 interface Slice {
   label: string
@@ -42,13 +37,19 @@ interface Slice {
   amount: string
 }
 
-/** 柱状图：全年 12 个月，选了月份就是当月每一天。 */
-const series = computed<Slice[]>(() => {
+/** 柱状图的格子：全部年份 → 每年一格；选定年份 → 该年 12 个月。 */
+const buckets = computed<Slice[]>(() => {
   const data = stats.value
   if (!data) return []
-  const source = data.month === 0 ? data.months : (data.days ?? []).slice(0, dayCount.value)
-  return source.map((amount, index) => ({
-    label: String(index + 1),
+  if (data.year === 0) {
+    return (data.yearly ?? []).map(item => ({
+      label: String(item.year),
+      value: Number(item.amount) || 0,
+      amount: item.amount,
+    }))
+  }
+  return (data.months ?? []).map((amount, index) => ({
+    label: `${index + 1}月`,
     value: Number(amount) || 0,
     amount,
   }))
@@ -85,31 +86,128 @@ function percent(value: number): string {
 }
 
 // ------------------------------------------------------------ 柱状图
+//
+// 纵轴刻度单独占一列、不参与横向滚动（滚到最新年份时刻度不会被滚出视野）。
+// 一屏固定放 12 格：格子不多于 12 个就铺满容器，多于 12 个就横向滚动。
 
-const LEFT = 30
-const RIGHT = 590
-const BASE = 170
-const PLOT_H = 128
+const AXIS_W = 54
+const PAD = { top: 32, bottom: 30 }
+const VISIBLE_SLOTS = 12
+/** 每格硬下限：容器被压窄时宁可滚动，也不把柱子挤成细线。 */
+const MIN_SLOT = 52
+const FALLBACK_W = 640
 
-const maxValue = computed(() => Math.max(1, ...series.value.map(item => item.value)))
-const slot = computed(() => (RIGHT - LEFT) / Math.max(1, series.value.length))
-const barWidth = computed(() => Math.min(26, slot.value * 0.56))
+const bodyEl = ref<HTMLElement | null>(null)
+const chartScroll = ref<HTMLElement | null>(null)
+const bodyW = ref(FALLBACK_W)
+const bodyH = ref(320)
+let resizeObs: ResizeObserver | null = null
 
-function barHeight(value: number): number {
-  if (value <= 0) return 1
-  return Math.max(3, (value / maxValue.value) * PLOT_H)
+/** 正文宽度决定一屏 12 格的格宽；面板拉伸、分栏变化都要跟着重算。 */
+function observeBody(el: HTMLElement | null): void {
+  if (!el) return
+  resizeObs?.disconnect()
+  resizeObs = new ResizeObserver(entries => {
+    const box = entries[0]?.contentRect
+    if (!box) return
+    if (box.width > 0) bodyW.value = box.width
+    if (box.height > 0) bodyH.value = box.height
+  })
+  resizeObs.observe(el)
 }
 
+watch(bodyEl, observeBody, { flush: 'post' })
+onBeforeUnmount(() => resizeObs?.disconnect())
+
+/** 画布高度跟着面板走：太矮时不挤扁，很高时也不无限拉长。 */
+const H = computed(() => Math.min(520, Math.max(240, bodyH.value - 4)))
+const plotH = computed(() => H.value - PAD.top - PAD.bottom)
+
+/** 绘图区可用宽度：正文宽度减去固定纵轴。 */
+const plotAvail = computed(() => Math.max(280, bodyW.value - AXIS_W))
+/** 一屏 12 格的格宽；年份少时格子跟着变宽，整体仍铺满。 */
+const slot = computed(() => Math.max(MIN_SLOT, plotAvail.value / VISIBLE_SLOTS))
+const plotW = computed(() => {
+  const count = buckets.value.length
+  if (count <= VISIBLE_SLOTS) return plotAvail.value
+  return Math.ceil(slot.value * count)
+})
+const chartW = computed(() => plotW.value)
+
+const baseY = computed(() => PAD.top + plotH.value)
+
+/** 纵轴取整到 1 / 2 / 2.5 / 5 × 10ⁿ，刻度是整数或 .5，不会出现 3、8 这种四舍五入的假刻度。 */
+const axis = computed(() => {
+  const top = Math.max(1, ...buckets.value.map(item => item.value))
+  const rawStep = top / 4
+  const magnitude = 10 ** Math.floor(Math.log10(rawStep))
+  const norm = rawStep / magnitude
+  const factor = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10
+  const step = factor * magnitude
+  const ceiling = Math.ceil(top / step - 1e-9) * step
+  const count = Math.max(1, Math.round(ceiling / step))
+  return {
+    top: ceiling,
+    values: Array.from({ length: count + 1 }, (_, index) => Number((index * step).toFixed(6))),
+  }
+})
+
+const barWidth = computed(() => Math.min(30, slot.value * 0.46))
+
 function barX(index: number): number {
-  return LEFT + index * slot.value + (slot.value - barWidth.value) / 2
+  return slot.value * (index + 0.5) - barWidth.value / 2
+}
+
+function barHeight(value: number): number {
+  if (value <= 0) return 2
+  return Math.max(3, (value / axis.value.top) * plotH.value)
 }
 
 function barY(value: number): number {
-  return BASE - barHeight(value)
+  return baseY.value - barHeight(value)
 }
 
+const ticks = computed(() =>
+  axis.value.values.map(value => ({
+    y: baseY.value - (plotH.value * value) / axis.value.top,
+    label: short(value),
+  })),
+)
+
+/** 年超出 12 个时默认停在最新的一段，不用每次手动拖。 */
+function scrollToEnd(): void {
+  const el = chartScroll.value
+  if (!el) return
+  const count = buckets.value.length
+  if (count <= VISIBLE_SLOTS) {
+    el.scrollLeft = 0
+    return
+  }
+  const latest = (count - VISIBLE_SLOTS) * slot.value
+  el.scrollLeft = Math.max(0, Math.min(latest, el.scrollWidth - el.clientWidth))
+}
+
+watch(
+  () => buckets.value.map(item => item.label).join('|'),
+  () => void nextTick(scrollToEnd),
+)
+
+// 切到柱状图时滚动容器才出现，出现后同样停到最新一段。
+watch(
+  chartScroll,
+  el => {
+    if (el) void nextTick(scrollToEnd)
+  },
+  { flush: 'post' },
+)
+
 function short(value: number): string {
-  return Number(value.toFixed(0)).toLocaleString('zh-CN')
+  if (value >= 100000000) return `${(value / 100000000).toFixed(1)}亿`
+  if (value >= 10000) return `${(value / 10000).toFixed(value >= 100000 ? 0 : 1)}万`
+  const rounded = Math.round(value * 10) / 10
+  return Number.isInteger(rounded)
+    ? rounded.toLocaleString('zh-CN')
+    : rounded.toLocaleString('zh-CN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 }
 
 // ------------------------------------------------------------ 饼状图
@@ -162,12 +260,7 @@ function arc(from: number, to: number): string {
 const currentGroup = computed(() => stats.value?.group ?? '')
 
 function pickMember(event: Event): void {
-  void ledger.refreshStats(
-    (event.target as HTMLSelectElement).value,
-    currentGroup.value,
-    stats.value?.year ?? 0,
-    month.value,
-  )
+  void ledger.refreshStats((event.target as HTMLSelectElement).value, currentGroup.value, stats.value?.year ?? 0, 0)
 }
 
 /** 饼图按群组看：换群组只影响切片，不影响成员明细。 */
@@ -176,24 +269,19 @@ function pickGroup(event: Event): void {
     stats.value?.member ?? '',
     (event.target as HTMLSelectElement).value,
     stats.value?.year ?? 0,
-    month.value,
+    0,
   )
 }
 
 function pickYear(event: Event): void {
   const year = Number((event.target as HTMLSelectElement).value)
-  void ledger.refreshStats(stats.value?.member ?? '', currentGroup.value, year, month.value)
-}
-
-function pickMonth(event: Event): void {
-  const value = Number((event.target as HTMLSelectElement).value)
-  void ledger.refreshStats(stats.value?.member ?? '', currentGroup.value, stats.value?.year ?? 0, value)
+  void ledger.refreshStats(stats.value?.member ?? '', currentGroup.value, year, 0)
 }
 </script>
 
 <template>
   <div class="sheet">
-    <div class="head">
+    <div class="topbar">
       <div class="seg" role="group" aria-label="展示方式">
         <button
           v-for="item in views"
@@ -230,16 +318,9 @@ function pickMonth(event: Event): void {
             <option v-for="year in stats.years" :key="year" :value="year">{{ year }}</option>
           </select>
         </label>
-        <label class="field">
-          <span>月份</span>
-          <select class="fr-select" :value="stats.month" @change="pickMonth">
-            <option :value="0">全年</option>
-            <option v-for="m in 12" :key="m" :value="m">{{ m }}</option>
-          </select>
-        </label>
       </div>
 
-      <div class="body">
+      <div ref="bodyEl" class="body">
         <template v-if="view === 'order'">
           <p v-if="empty" class="empty">暂无记录</p>
           <div v-else class="table">
@@ -256,51 +337,60 @@ function pickMonth(event: Event): void {
 
         <template v-else-if="view === 'bar'">
           <p v-if="empty" class="empty">暂无记录</p>
-          <svg v-else class="chart" viewBox="0 0 600 200" role="img" aria-label="支出柱状图">
-            <line :x1="LEFT" :y1="BASE" :x2="RIGHT" :y2="BASE" stroke="var(--fr-border)" />
-            <line
-              :x1="LEFT"
-              :y1="BASE - PLOT_H / 2"
-              :x2="RIGHT"
-              :y2="BASE - PLOT_H / 2"
-              stroke="var(--fr-border)"
-              stroke-dasharray="3 4"
-            />
-            <line
-              :x1="LEFT"
-              :y1="BASE - PLOT_H"
-              :x2="RIGHT"
-              :y2="BASE - PLOT_H"
-              stroke="var(--fr-border)"
-              stroke-dasharray="3 4"
-            />
-            <g v-for="(item, index) in series" :key="item.label">
-              <rect
-                :x="barX(index)"
-                :y="barY(item.value)"
-                :width="barWidth"
-                :height="barHeight(item.value)"
-                rx="3"
-                :fill="item.value > 0 ? 'var(--fr-primary)' : 'var(--fr-border)'"
+          <div v-else class="chart-body">
+            <!-- 纵轴固定一列，横向滚动时不会被滚走 -->
+            <svg class="y-axis" :width="AXIS_W" :height="H" aria-hidden="true">
+              <text v-for="tick in ticks" :key="`y-${tick.y}`" :x="AXIS_W - 10" :y="tick.y + 4">{{ tick.label }}</text>
+            </svg>
+
+            <div ref="chartScroll" class="chart-scroll">
+              <svg
+                class="chart"
+                :viewBox="`0 0 ${chartW} ${H}`"
+                :width="chartW"
+                :height="H"
+                role="img"
+                aria-label="支出柱状图"
               >
-                <title>{{ stats.month === 0 ? `${item.label} 月` : `${item.label} 日` }}：{{ item.amount }}</title>
-              </rect>
-              <text
-                v-if="item.value > 0 && series.length <= 12"
-                :x="barX(index) + barWidth / 2"
-                :y="barY(item.value) - 5"
-                class="value"
-                text-anchor="middle"
-              >{{ short(item.value) }}</text>
-              <text
-                :x="barX(index) + barWidth / 2"
-                :y="BASE + 15"
-                class="axis"
-                :class="{ tight: series.length > 12 }"
-                text-anchor="middle"
-              >{{ item.label }}</text>
-            </g>
-          </svg>
+                <line
+                  v-for="tick in ticks"
+                  :key="`g-${tick.y}`"
+                  class="grid-line"
+                  x1="0"
+                  :x2="plotW"
+                  :y1="tick.y"
+                  :y2="tick.y"
+                />
+                <line class="base" x1="0" :x2="plotW" :y1="baseY" :y2="baseY" />
+
+                <g v-for="(item, index) in buckets" :key="item.label">
+                  <rect
+                    :x="barX(index)"
+                    :y="barY(item.value)"
+                    :width="barWidth"
+                    :height="barHeight(item.value)"
+                    rx="3"
+                    :fill="item.value > 0 ? 'var(--fr-primary)' : 'var(--fr-border)'"
+                  >
+                    <title>{{ item.label }}：{{ item.amount }}</title>
+                  </rect>
+                  <text
+                    v-if="item.value > 0"
+                    :x="barX(index) + barWidth / 2"
+                    :y="barY(item.value) - 6"
+                    class="value"
+                    text-anchor="middle"
+                  >{{ short(item.value) }}</text>
+                  <text
+                    :x="barX(index) + barWidth / 2"
+                    :y="H - 9"
+                    class="axis"
+                    text-anchor="middle"
+                  >{{ item.label }}</text>
+                </g>
+              </svg>
+            </div>
+          </div>
         </template>
 
         <template v-else>
@@ -336,7 +426,7 @@ function pickMonth(event: Event): void {
   background: var(--fr-surface);
 }
 
-.head {
+.topbar {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -420,11 +510,59 @@ function pickMonth(event: Event): void {
   overflow: auto;
 }
 
+/* 图表：纵轴固定一列 + 绘图区横向滚动 */
+.chart-body {
+  display: flex;
+  align-items: flex-start;
+  flex: 0 0 auto;
+}
+
+.y-axis {
+  flex: 0 0 auto;
+  display: block;
+}
+
+.y-axis text {
+  fill: var(--fr-muted);
+  font-size: 10px;
+  text-anchor: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-scroll {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 2px;
+}
+
+.chart-scroll::-webkit-scrollbar {
+  height: 8px;
+}
+
+.chart-scroll::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--fr-border-strong);
+}
+
+.chart-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
 .chart {
   display: block;
-  width: 100%;
-  flex: 1;
-  min-height: 240px;
+  /* 格子少、容器被撑宽时整张图居中，不贴着左边 */
+  margin-inline: auto;
+}
+
+.grid-line {
+  stroke: var(--fr-border);
+  stroke-dasharray: 3 4;
+}
+
+.base {
+  stroke: var(--fr-border-strong);
 }
 
 .value {
@@ -435,10 +573,6 @@ function pickMonth(event: Event): void {
 .axis {
   fill: var(--fr-muted);
   font-size: 10px;
-}
-
-.axis.tight {
-  font-size: 8px;
 }
 
 .table {
@@ -462,6 +596,7 @@ function pickMonth(event: Event): void {
   border-top: 1px solid var(--fr-border);
 }
 
+/* 只作用于表头那一行：工具栏已改叫 .topbar，不会再给它带外边距 */
 .tr.head {
   background: var(--fr-surface-alt);
   border-bottom: 1px solid var(--fr-border);
@@ -478,7 +613,7 @@ function pickMonth(event: Event): void {
 
 .amount {
   color: var(--fr-text);
-  text-align: right;
+  text-align: left;
   font-variant-numeric: tabular-nums;
 }
 
@@ -486,16 +621,19 @@ function pickMonth(event: Event): void {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 28px;
+  gap: 32px;
   flex: 1;
   min-height: 0;
   padding: 4px 0;
 }
 
+/* 饼按可用高度撑满，最宽 440 px；图例自己滚动，不挤压饼 */
 .pie {
-  width: 240px;
-  height: 240px;
   flex: 0 0 auto;
+  height: 100%;
+  max-height: 440px;
+  width: auto;
+  aspect-ratio: 1 / 1;
 }
 
 .legend {

@@ -221,10 +221,11 @@ export const api = {
       : pick(mock.settleLedgerOrder(order))
   },
 
-  saveLedgerSettlement(order: LedgerOrder): Promise<LedgerSettlement> {
+  /** date 是结账日期（YYYY-MM-DD），写进每条历史记录；空串由后端回落到今天。 */
+  saveLedgerSettlement(order: LedgerOrder, date: string): Promise<LedgerSettlement> {
     return isDesktop
-      ? invoke(() => bind.SaveLedgerSettlement(bindModel.LedgerOrder.createFrom(order)))
-      : pick(mock.saveLedgerSettlement(order))
+      ? invoke(() => bind.SaveLedgerSettlement(bindModel.LedgerOrder.createFrom(order), date))
+      : pick(mock.saveLedgerSettlement(order, date))
   },
 
   ledgerStatistics(member: string, group: string, year: number, month: number): Promise<LedgerStats> {

@@ -154,9 +154,16 @@ type LedgerSlice struct {
 	Amount string `json:"amount"`
 }
 
+// LedgerYear 是「全部年份」视图里某一年该成员的支出合计，给柱状图用。
+type LedgerYear struct {
+	Year   int    `json:"year"`
+	Amount string `json:"amount"`
+}
+
 // LedgerStats 是某成员某段时间的统计：Month 为 0 表示全年，此时 Days 为空。
 // Months 固定 12 项；Days 固定 31 项，只在选了月份时填充。
 // Group + Slices 是同一筛选口径下该群组各成员的分布，给饼图用。
+// Yearly 只在 Year 为 0（全部年份）时填充，按年份升序。
 type LedgerStats struct {
 	Members    []string       `json:"members"`
 	Groups     []string       `json:"groups"`
@@ -167,6 +174,7 @@ type LedgerStats struct {
 	Month      int            `json:"month"`
 	Months     []string       `json:"months"`
 	Days       []string       `json:"days"`
+	Yearly     []LedgerYear   `json:"yearly"`
 	Records    []LedgerRecord `json:"records"`
 	Slices     []LedgerSlice  `json:"slices"`
 	SliceTotal string         `json:"sliceTotal"`

@@ -17,6 +17,13 @@ function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+/** 今天的本地日期（YYYY-MM-DD），结算日期默认用它。 */
+export function todayISO(): string {
+  const now = new Date()
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+}
+
 /** 分账面板状态：群组、结算结果、统计筛选；组件不直接调绑定。 */
 export const useLedger = defineStore('ledger', () => {
   const groups = ref<LedgerGroup[]>([])
@@ -27,6 +34,8 @@ export const useLedger = defineStore('ledger', () => {
 
   const settlementOpen = ref(false)
   const settlement = ref<LedgerSettlement | null>(null)
+  /** 结账日期：每次打开结算弹窗都重置成今天，用户可改。 */
+  const settleDate = ref(todayISO())
   const stats = ref<LedgerStats | null>(null)
 
   /** 结算弹窗里「保存到历史」要用同一份输入，避免保存时页面已被改过。 */
@@ -115,6 +124,7 @@ export const useLedger = defineStore('ledger', () => {
     try {
       settlement.value = await api.settleLedgerOrder(order)
       pending = order
+      settleDate.value = todayISO()
       settlementOpen.value = true
     } catch (error) {
       toast(describeError(error), 'error')
@@ -127,10 +137,12 @@ export const useLedger = defineStore('ledger', () => {
     if (!pending) return
     busy.value = true
     try {
-      const saved = await api.saveLedgerSettlement(pending)
+      const saved = await api.saveLedgerSettlement(pending, settleDate.value)
       settlement.value = saved
       apply(await api.getLedger())
-      toast(saved.saved ? `已保存 ${saved.saved} 条记录` : '没有需要保存的记录')
+      toast(saved.saved ? `已保存 ${saved.saved} 条记录（${settleDate.value}）` : '没有需要保存的记录')
+      // 保存成功就收窗：用户不必再点右上角 ×；失败时留在弹窗里改日期重试。
+      closeSettlement()
     } catch (error) {
       toast(describeError(error), 'error')
     } finally {
@@ -177,6 +189,7 @@ export const useLedger = defineStore('ledger', () => {
     busy,
     settlementOpen,
     settlement,
+    settleDate,
     stats,
     load,
     membersOf,

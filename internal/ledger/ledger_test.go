@@ -173,7 +173,7 @@ func TestSaveSettlementAppendsHistoryAndStats(t *testing.T) {
 		Payer: 0,
 		Lines: []model.LedgerLine{{Name: "火锅", Price: "100", Count: 1, Shares: []int{0, 1}}},
 	}
-	settlement, err := store.SaveSettlement(order)
+	settlement, err := store.SaveSettlement(order, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,6 +221,15 @@ func TestSaveSettlementAppendsHistoryAndStats(t *testing.T) {
 	}
 	if all.Records[0].Date != time.Now().Format("2006-01-02") {
 		t.Fatalf("全部年份明细应按日期倒序: %+v", all.Records)
+	}
+	if len(all.Yearly) != 2 || all.Yearly[0].Year != 2024 || all.Yearly[0].Amount != "85.00" {
+		t.Fatalf("年度序列 = %+v", all.Yearly)
+	}
+	if all.Yearly[1].Year != time.Now().Year() || all.Yearly[1].Amount != "50.00" {
+		t.Fatalf("年度序列（今年）= %+v", all.Yearly)
+	}
+	if got := store.Statistics("李四", "家", 2024, 0); len(got.Yearly) != 0 {
+		t.Fatalf("指定年份不应给 Yearly: %+v", got.Yearly)
 	}
 
 	march := store.Statistics("李四", "家", 2024, 3)
@@ -378,5 +387,45 @@ func TestCorruptFileFallsBackToEmpty(t *testing.T) {
 	}
 	if len(store.Data().Groups) != 0 {
 		t.Fatal("损坏文件应按空库处理")
+	}
+}
+
+func TestSaveSettlementUsesGivenDate(t *testing.T) {
+	store := openTemp(t)
+	if _, err := store.SaveGroups([]model.LedgerGroup{{Name: "家", Members: []string{"张三", "李四"}}}); err != nil {
+		t.Fatal(err)
+	}
+	order := model.LedgerOrder{
+		Group: "家",
+		Payer: 0,
+		Lines: []model.LedgerLine{{Name: "火锅", Price: "100", Count: 1, Shares: []int{0, 1}}},
+	}
+	if _, err := store.SaveSettlement(order, "2023-05-06"); err != nil {
+		t.Fatal(err)
+	}
+	if years := store.Data().Years; len(years) != 1 || years[0] != 2023 {
+		t.Fatalf("按指定日期落库，年份 = %+v", years)
+	}
+	may := store.Statistics("张三", "家", 2023, 5)
+	if may.Total != "50.00" || len(may.Records) != 1 || may.Records[0].Date != "2023-05-06" {
+		t.Fatalf("指定日期的明细 = %+v", may.Records)
+	}
+
+	// 空串与坏格式都回落到今天。
+	if _, err := store.SaveSettlement(order, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.SaveSettlement(order, "2023/13/40"); err != nil {
+		t.Fatal(err)
+	}
+	today := time.Now().Format("2006-01-02")
+	count := 0
+	for _, entry := range store.history {
+		if entry.Date == today {
+			count++
+		}
+	}
+	if count != 4 {
+		t.Fatalf("回落今天的记录 = %d", count)
 	}
 }

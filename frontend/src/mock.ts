@@ -252,6 +252,7 @@ function ledgerStatistics(member: string, group: string, year: number, month: nu
     month: 0,
     months: Array.from({ length: 12 }, () => '0.00'),
     days: Array.from({ length: 31 }, () => '0.00'),
+    yearly: [],
     records: [],
     slices: [],
     sliceTotal: '0.00',
@@ -274,6 +275,7 @@ function ledgerStatistics(member: string, group: string, year: number, month: nu
   groupMembers.forEach(name => perMember.set(name, 0))
   const months = Array.from({ length: 12 }, () => 0)
   const days = Array.from({ length: 31 }, () => 0)
+  const yearTotals = new Map<number, number>()
   const records: LedgerRecord[] = []
   let total = 0
   ledgerState.history.forEach(item => {
@@ -285,6 +287,7 @@ function ledgerStatistics(member: string, group: string, year: number, month: nu
     if (item.user !== stats.member) return
     months[m - 1] += amount
     if (d >= 1 && d <= 31) days[d - 1] += amount
+    if (stats.year === 0) yearTotals.set(y, (yearTotals.get(y) ?? 0) + amount)
     total += amount
     records.push({ date: item.date, member: item.user, amount: money(amount) })
   })
@@ -292,6 +295,11 @@ function ledgerStatistics(member: string, group: string, year: number, month: nu
   const slices = groupMembers.map(name => ({ member: name, amount: money(perMember.get(name) ?? 0) }))
   stats.months = months.map(money)
   stats.days = days.map(money)
+  if (stats.year === 0) {
+    stats.yearly = [...years]
+      .sort((a, b) => a - b)
+      .map(year => ({ year, amount: money(yearTotals.get(year) ?? 0) }))
+  }
   stats.records = records
   stats.slices = slices
   stats.sliceTotal = money(
@@ -759,12 +767,14 @@ export const mock = {
   settleLedgerOrder(order: LedgerOrder): LedgerSettlement {
     return settleOrder(order)
   },
-  saveLedgerSettlement(order: LedgerOrder): LedgerSettlement {
+  saveLedgerSettlement(order: LedgerOrder, date: string): LedgerSettlement {
     const result = settleOrder(order)
+    // 与后端一致：日期为空或格式不对时用今天。
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(date.trim()) ? date.trim() : today()
     let saved = 0
     for (const row of result.rows) {
       if (Number(row.amount) <= 0) continue
-      ledgerState.history.push({ user: row.member, date: today(), price: row.amount })
+      ledgerState.history.push({ user: row.member, date: day, price: row.amount })
       saved += 1
     }
     return { ...result, saved }

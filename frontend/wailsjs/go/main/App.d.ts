@@ -75,7 +75,7 @@ export function SaveDocument(arg1:string,arg2:string,arg3:string,arg4:string):Pr
 
 export function SaveLedgerGroups(arg1:Array<model.LedgerGroup>):Promise<model.LedgerData>;
 
-export function SaveLedgerSettlement(arg1:model.LedgerOrder):Promise<model.LedgerSettlement>;
+export function SaveLedgerSettlement(arg1:model.LedgerOrder,arg2:string):Promise<model.LedgerSettlement>;
 
 export function SaveSettings(arg1:model.Settings):Promise<model.Settings>;
 
