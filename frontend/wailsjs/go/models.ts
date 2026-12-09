@@ -354,6 +354,7 @@ export namespace model {
 	    }
 	}
 	export class LedgerOrder {
+	    id: string;
 	    group: string;
 	    payer: number;
 	    lines: LedgerLine[];
@@ -364,6 +365,7 @@ export namespace model {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
 	        this.group = source["group"];
 	        this.payer = source["payer"];
 	        this.lines = this.convertValues(source["lines"], LedgerLine);
@@ -387,22 +389,6 @@ export namespace model {
 		    return a;
 		}
 	}
-	export class LedgerRecord {
-	    date: string;
-	    member: string;
-	    amount: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new LedgerRecord(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.date = source["date"];
-	        this.member = source["member"];
-	        this.amount = source["amount"];
-	    }
-	}
 	export class LedgerRow {
 	    member: string;
 	    amount: string;
@@ -419,6 +405,88 @@ export namespace model {
 	        this.payer = source["payer"];
 	    }
 	}
+	export class LedgerOrderLine {
+	    name: string;
+	    price: string;
+	    count: number;
+	    shares: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new LedgerOrderLine(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.price = source["price"];
+	        this.count = source["count"];
+	        this.shares = source["shares"];
+	    }
+	}
+	export class LedgerOrderDetail {
+	    id: string;
+	    date: string;
+	    group: string;
+	    payer: string;
+	    total: string;
+	    lines: LedgerOrderLine[];
+	    rows: LedgerRow[];
+	    legacy: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new LedgerOrderDetail(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.date = source["date"];
+	        this.group = source["group"];
+	        this.payer = source["payer"];
+	        this.total = source["total"];
+	        this.lines = this.convertValues(source["lines"], LedgerOrderLine);
+	        this.rows = this.convertValues(source["rows"], LedgerRow);
+	        this.legacy = source["legacy"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class LedgerRecord {
+	    date: string;
+	    member: string;
+	    amount: string;
+	    order: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LedgerRecord(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.date = source["date"];
+	        this.member = source["member"];
+	        this.amount = source["amount"];
+	        this.order = source["order"];
+	    }
+	}
+	
 	export class LedgerSettlement {
 	    group: string;
 	    payer: string;

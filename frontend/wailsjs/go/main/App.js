@@ -38,6 +38,10 @@ export function DeleteFolder(arg1) {
   return window['go']['main']['App']['DeleteFolder'](arg1);
 }
 
+export function DeleteLedgerOrder(arg1) {
+  return window['go']['main']['App']['DeleteLedgerOrder'](arg1);
+}
+
 export function DuplicateFile(arg1) {
   return window['go']['main']['App']['DuplicateFile'](arg1);
 }
@@ -72,6 +76,10 @@ export function GetLedger() {
 
 export function ImportFiles(arg1, arg2) {
   return window['go']['main']['App']['ImportFiles'](arg1, arg2);
+}
+
+export function LedgerOrderDetail(arg1) {
+  return window['go']['main']['App']['LedgerOrderDetail'](arg1);
 }
 
 export function LedgerStatistics(arg1, arg2, arg3, arg4) {

@@ -20,6 +20,7 @@ import PropsPopover from './components/PropsPopover.vue'
 import RenameDialog from './components/RenameDialog.vue'
 import RibbonBar from './components/RibbonBar.vue'
 import SampleDialog from './components/SampleDialog.vue'
+import OrderDetailDialog from './components/OrderDetailDialog.vue'
 import SettlementDialog from './components/SettlementDialog.vue'
 import SolsticeDock from './components/SolsticeDock.vue'
 import StatusBar from './components/StatusBar.vue'
@@ -300,6 +301,7 @@ onBeforeUnmount(() => {
     <GenerateDialog v-if="ui.generateKind" />
     <SampleDialog v-if="ui.sampleOpen" />
     <SettlementDialog v-if="ledger.settlementOpen" />
+    <OrderDetailDialog v-if="ledger.orderDetailOpen" />
     <AboutDialog v-if="ui.aboutOpen" />
     <CloseGuardDialog v-if="ui.closeGuardOpen" @save="saveAllThenQuit" @discard="discardAndQuit" @cancel="ui.closeGuardOpen = false" />
     <ConfirmDialog />

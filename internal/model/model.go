@@ -111,7 +111,9 @@ type LedgerGroup struct {
 
 // LedgerOrder 是一次结算的输入：群组、支付者下标与全部行。
 // Payer 是群组成员里的下标，与全局成员无关。
+// ID 非空表示这是在改一张已入历史的订单：保存时整批覆盖，而不是再追加一份。
 type LedgerOrder struct {
+	ID    string       `json:"id"`
 	Group string       `json:"group"`
 	Payer int          `json:"payer"`
 	Lines []LedgerLine `json:"lines"`
@@ -141,11 +143,33 @@ type LedgerData struct {
 	Entries int           `json:"entries"`
 }
 
-// LedgerRecord 是统计明细里的一条历史记录。
+// LedgerRecord 是统计明细里的一条历史记录；Order 指向产生它的订单。
 type LedgerRecord struct {
 	Date   string `json:"date"`
 	Member string `json:"member"`
 	Amount string `json:"amount"`
+	Order  string `json:"order"`
+}
+
+// LedgerOrderLine 是订单详情里的一行；共享者存名字，群组后来改名或删人也能看懂原订单。
+type LedgerOrderLine struct {
+	Name   string   `json:"name"`
+	Price  string   `json:"price"`
+	Count  int      `json:"count"`
+	Shares []string `json:"shares"`
+}
+
+// LedgerOrderDetail 是统计里点开某条记录看到的订单详情。
+// Legacy 为真表示这条记录来自旧版本（没有商品明细），只能删除、无法编辑。
+type LedgerOrderDetail struct {
+	ID     string            `json:"id"`
+	Date   string            `json:"date"`
+	Group  string            `json:"group"`
+	Payer  string            `json:"payer"`
+	Total  string            `json:"total"`
+	Lines  []LedgerOrderLine `json:"lines"`
+	Rows   []LedgerRow       `json:"rows"`
+	Legacy bool              `json:"legacy"`
 }
 
 // LedgerSlice 是饼图里的一块：某个成员在当前筛选范围内的支出。
@@ -160,11 +184,12 @@ type LedgerYear struct {
 	Amount string `json:"amount"`
 }
 
-// LedgerStats 是某成员某段时间的统计：Month 为 0 表示全年，此时 Days 为空。
+// LedgerStats 是某群组某成员某段时间的统计：Month 为 0 表示全年，此时 Days 为空。
 // Months 固定 12 项；Days 固定 31 项，只在选了月份时填充。
 // Group + Slices 是同一筛选口径下该群组各成员的分布，给饼图用。
 // Yearly 只在 Year 为 0（全部年份）时填充，按年份升序。
 type LedgerStats struct {
+	// Members 是当前群组的成员：统计按群组看，成员下拉只列这些人。
 	Members    []string       `json:"members"`
 	Groups     []string       `json:"groups"`
 	Years      []int          `json:"years"`

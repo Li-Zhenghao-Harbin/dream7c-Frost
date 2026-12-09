@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * 分账 · 统计页（编辑区里的标签页，不是弹窗）。
- * 三种展示方式共用一套筛选：成员 / 年份，饼图换成按群组看。
+ * 三种展示方式共用一套筛选：群组 / 年份，订单与柱状图再加成员。
+ * 明细、柱状图、饼图都只算当前群组，换群组成员下拉也跟着换成它的人。
  *
  * 柱状图分两档：年份选「全部」时每年一根柱（一屏最多 12 根，多了横向滚动），
  * 选定某一年时显示该年 12 个月。
@@ -263,7 +264,7 @@ function pickMember(event: Event): void {
   void ledger.refreshStats((event.target as HTMLSelectElement).value, currentGroup.value, stats.value?.year ?? 0, 0)
 }
 
-/** 饼图按群组看：换群组只影响切片，不影响成员明细。 */
+/** 换群组：明细、柱状图、饼图一起换成这个群组，成员不属于它时后端回落到它的首位成员。 */
 function pickGroup(event: Event): void {
   void ledger.refreshStats(
     stats.value?.member ?? '',
@@ -297,14 +298,14 @@ function pickYear(event: Event): void {
 
     <template v-if="stats">
       <div class="filters">
-        <label v-if="view === 'pie'" class="field">
+        <label class="field">
           <span>群组</span>
           <select class="fr-select" :value="currentGroup" :disabled="!stats.groups.length" @change="pickGroup">
             <option v-if="!stats.groups.length" value="">—</option>
             <option v-for="name in stats.groups" :key="name" :value="name">{{ name }}</option>
           </select>
         </label>
-        <label v-else class="field">
+        <label v-if="view !== 'pie'" class="field">
           <span>成员</span>
           <select class="fr-select" :value="stats.member" @change="pickMember">
             <option v-for="name in stats.members" :key="name" :value="name">{{ name }}</option>
@@ -328,7 +329,17 @@ function pickYear(event: Event): void {
               <span>日期</span>
               <span>金额</span>
             </div>
-            <div v-for="(row, index) in records" :key="`${row.date}-${index}`" class="tr">
+            <!-- 点一行看这张订单的详情：商品明细、每人应付，可以改或删 -->
+            <div
+              v-for="(row, index) in records"
+              :key="`${row.date}-${index}`"
+              class="tr clickable"
+              role="button"
+              tabindex="0"
+              title="查看下单详情"
+              @click="ledger.openOrderDetail(row.order)"
+              @keydown.enter="ledger.openOrderDetail(row.order)"
+            >
               <span class="date">{{ row.date }}</span>
               <span class="amount">{{ row.amount }}</span>
             </div>
@@ -594,6 +605,17 @@ function pickYear(event: Event): void {
 
 .tr + .tr {
   border-top: 1px solid var(--fr-border);
+}
+
+/* 可点的明细行：鼠标悬停与键盘聚焦都给出反馈，以免看起来只是纯文本 */
+.clickable {
+  cursor: pointer;
+}
+
+.clickable:hover,
+.clickable:focus-visible {
+  background: var(--fr-primary-soft);
+  outline: none;
 }
 
 /* 只作用于表头那一行：工具栏已改叫 .topbar，不会再给它带外边距 */

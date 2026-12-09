@@ -21,6 +21,8 @@ export function DeleteFile(arg1:string):Promise<void>;
 
 export function DeleteFolder(arg1:string):Promise<void>;
 
+export function DeleteLedgerOrder(arg1:string):Promise<model.LedgerData>;
+
 export function DuplicateFile(arg1:string):Promise<model.Document>;
 
 export function DuplicateFolder(arg1:string):Promise<string>;
@@ -38,6 +40,8 @@ export function GetBootstrap():Promise<model.Bootstrap>;
 export function GetLedger():Promise<model.LedgerData>;
 
 export function ImportFiles(arg1:string,arg2:Array<string>):Promise<Array<model.FileEntry>>;
+
+export function LedgerOrderDetail(arg1:string):Promise<model.LedgerOrderDetail>;
 
 export function LedgerStatistics(arg1:string,arg2:string,arg3:number,arg4:number):Promise<model.LedgerStats>;
 

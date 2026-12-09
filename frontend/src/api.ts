@@ -13,6 +13,7 @@ import type {
   LedgerData,
   LedgerGroup,
   LedgerOrder,
+  LedgerOrderDetail,
   LedgerSettlement,
   LedgerStats,
   Settings,
@@ -232,5 +233,15 @@ export const api = {
     return isDesktop
       ? invoke(() => bind.LedgerStatistics(member, group, year, month))
       : pick(mock.ledgerStatistics(member, group, year, month))
+  },
+
+  /** 统计里点开一行时查这张订单的详情。 */
+  getLedgerOrder(id: string): Promise<LedgerOrderDetail> {
+    return isDesktop ? invoke(() => bind.LedgerOrderDetail(id)) : pick(mock.getLedgerOrder(id))
+  },
+
+  /** 删掉一张订单与它的全部历史记录，返回删除后的概览。 */
+  deleteLedgerOrder(id: string): Promise<LedgerData> {
+    return isDesktop ? invoke(() => bind.DeleteLedgerOrder(id)) : pick(mock.deleteLedgerOrder(id))
   },
 }

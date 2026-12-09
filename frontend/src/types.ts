@@ -118,6 +118,10 @@ export interface LedgerGroup {
 }
 
 export interface LedgerOrderDraft {
+  /** 编辑已有订单时为它的 id；空串表示新订单（保存时新开一张）。 */
+  id: string
+  /** 原订单的结账日期；编辑时结算弹窗默认用它，新订单为空串。 */
+  date: string
   /** 订单所属群组名；空串表示还没选。 */
   group: string
   /** 支付者在群组成员里的下标；-1 表示还没选。 */
@@ -133,6 +137,8 @@ export interface LedgerLine {
 }
 
 export interface LedgerOrder {
+  /** 非空表示覆盖这张已有订单。 */
+  id: string
   group: string
   payer: number
   lines: LedgerLine[]
@@ -159,11 +165,32 @@ export interface LedgerData {
   entries: number
 }
 
-/** 统计明细里的一条历史记录。 */
+/** 统计明细里的一条历史记录；order 指向产生它的订单。 */
 export interface LedgerRecord {
   date: string
   member: string
   amount: string
+  order: string
+}
+
+/** 订单详情里的一行；共享者存名字，群组后来改动也看得懂原订单。 */
+export interface LedgerOrderLine {
+  name: string
+  price: string
+  count: number
+  shares: string[]
+}
+
+/** 统计里点开一条记录看到的订单详情；legacy 为真表示旧数据，没有商品明细。 */
+export interface LedgerOrderDetail {
+  id: string
+  date: string
+  group: string
+  payer: string
+  total: string
+  lines: LedgerOrderLine[]
+  rows: LedgerRow[]
+  legacy: boolean
 }
 
 /** 饼图的一块：某个成员在当前筛选范围内的支出。 */

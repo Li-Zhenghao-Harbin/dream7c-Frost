@@ -260,18 +260,71 @@ func TestSaveSettlementAppendsHistoryAndStats(t *testing.T) {
 	}
 }
 
-func TestStatisticsUnionsGroupMembers(t *testing.T) {
+// 统计按群组看：成员下拉只列当前群组的人，换群组就换成它的人。
+func TestStatisticsMembersFollowGroup(t *testing.T) {
 	store := openTemp(t)
 	seedGroups(t, store)
-	stats := store.Statistics("", "", 0, 0)
-	want := []string{"张三", "李四", "王五", "赵六", "钱七"}
-	if len(stats.Members) != len(want) {
-		t.Fatalf("成员并集 = %+v", stats.Members)
+
+	home := store.Statistics("", "", 0, 0)
+	want := []string{"张三", "李四", "王五"}
+	if home.Group != "家" || len(home.Members) != len(want) {
+		t.Fatalf("默认群组成员 = %+v", home.Members)
 	}
 	for i, name := range want {
-		if stats.Members[i] != name {
-			t.Fatalf("成员并集 = %+v", stats.Members)
+		if home.Members[i] != name {
+			t.Fatalf("默认群组成员 = %+v", home.Members)
 		}
+	}
+
+	office := store.Statistics("", "同事", 0, 0)
+	if len(office.Members) != 2 || office.Members[0] != "赵六" || office.Members[1] != "钱七" {
+		t.Fatalf("同事群组成员 = %+v", office.Members)
+	}
+	// 成员不属于该群组时回落到它的首位成员。
+	if got := store.Statistics("张三", "同事", 0, 0); got.Member != "赵六" {
+		t.Fatalf("群外成员应回落: %s", got.Member)
+	}
+}
+
+// 订单与柱状图的明细只算当前群组：别的群组的订单不会混进来。
+func TestStatisticsFiltersRecordsByGroup(t *testing.T) {
+	store := openTemp(t)
+	seedGroups(t, store)
+	// 张三在两个群组里都有订单，明细必须按群组分清。
+	home := model.LedgerOrder{
+		Group: "家",
+		Payer: 0,
+		Lines: []model.LedgerLine{{Name: "火锅", Price: "60", Count: 1, Shares: []int{0, 1}}},
+	}
+	if _, err := store.SaveSettlement(home, "2024-03-02"); err != nil {
+		t.Fatal(err)
+	}
+	store.mu.Lock()
+	store.groups[1].Members = append(store.groups[1].Members, "张三")
+	store.mu.Unlock()
+	office := model.LedgerOrder{
+		Group: "同事",
+		Payer: 2,
+		Lines: []model.LedgerLine{{Name: "咖啡", Price: "40", Count: 1, Shares: []int{0, 2}}},
+	}
+	if _, err := store.SaveSettlement(office, "2024-03-05"); err != nil {
+		t.Fatal(err)
+	}
+
+	got := store.Statistics("张三", "家", 0, 0)
+	if got.Total != "30.00" || len(got.Records) != 1 || got.Records[0].Date != "2024-03-02" {
+		t.Fatalf("家的明细 = %+v", got)
+	}
+	if got.Yearly[0].Amount != "30.00" {
+		t.Fatalf("家的年度 = %+v", got.Yearly)
+	}
+
+	got = store.Statistics("张三", "同事", 0, 0)
+	if got.Total != "20.00" || len(got.Records) != 1 || got.Records[0].Date != "2024-03-05" {
+		t.Fatalf("同事的明细 = %+v", got)
+	}
+	if got.Yearly[0].Amount != "20.00" {
+		t.Fatalf("同事的年度 = %+v", got.Yearly)
 	}
 }
 
@@ -427,5 +480,136 @@ func TestSaveSettlementUsesGivenDate(t *testing.T) {
 	}
 	if count != 4 {
 		t.Fatalf("回落今天的记录 = %d", count)
+	}
+}
+
+func TestSaveSettlementKeepsOrderDetail(t *testing.T) {
+	store := openTemp(t)
+	if _, err := store.SaveGroups([]model.LedgerGroup{{Name: "家", Members: []string{"张三", "李四", "王五"}}}); err != nil {
+		t.Fatal(err)
+	}
+	order := model.LedgerOrder{
+		Group: "家",
+		Payer: 0,
+		Lines: []model.LedgerLine{{Name: "火锅", Price: "90", Count: 1, Shares: []int{0, 1, 2}}},
+	}
+	if _, err := store.SaveSettlement(order, "2024-03-15"); err != nil {
+		t.Fatal(err)
+	}
+	records := store.Statistics("李四", "家", 2024, 0).Records
+	if len(records) != 1 || records[0].Order == "" {
+		t.Fatalf("明细应带上订单号: %+v", records)
+	}
+
+	detail, err := store.Order(records[0].Order)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if detail.Date != "2024-03-15" || detail.Group != "家" || detail.Payer != "张三" || detail.Total != "90.00" {
+		t.Fatalf("订单详情 = %+v", detail)
+	}
+	if len(detail.Lines) != 1 || detail.Lines[0].Name != "火锅" ||
+		len(detail.Lines[0].Shares) != 3 || detail.Lines[0].Shares[2] != "王五" {
+		t.Fatalf("订单明细行 = %+v", detail.Lines)
+	}
+	if len(detail.Rows) != 3 || !detail.Rows[2].Payer {
+		t.Fatalf("每人应付 = %+v", detail.Rows)
+	}
+
+	// 改这张订单：同 id 保存应整批覆盖，历史条数不变、金额换成新的。
+	edited := model.LedgerOrder{
+		ID:    detail.ID,
+		Group: "家",
+		Payer: 1,
+		Lines: []model.LedgerLine{{Name: "烧烤", Price: "150", Count: 1, Shares: []int{0, 1}}},
+	}
+	if _, err := store.SaveSettlement(edited, "2024-03-15"); err != nil {
+		t.Fatal(err)
+	}
+	if got := store.Data().Entries; got != 2 {
+		t.Fatalf("覆盖后历史条数 = %d", got)
+	}
+	if got := store.Statistics("张三", "家", 0, 0).Total; got != "75.00" {
+		t.Fatalf("覆盖后张三应付 = %s", got)
+	}
+	again, err := store.Order(detail.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Payer != "李四" || again.Total != "150.00" || again.Lines[0].Name != "烧烤" {
+		t.Fatalf("覆盖后的详情 = %+v", again)
+	}
+
+	// 删除：订单与它的历史一起消失。
+	data, err := store.DeleteOrder(detail.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data.Entries != 0 || len(data.Years) != 0 {
+		t.Fatalf("删除后的概览 = %+v", data)
+	}
+	if _, err := store.Order(detail.ID); err == nil {
+		t.Fatal("删除后还能查到订单详情")
+	}
+	if got := store.Statistics("张三", "家", 0, 0); !got.Empty || got.Total != "0.00" {
+		t.Fatalf("删除后的统计 = %+v", got)
+	}
+	if _, err := store.DeleteOrder(detail.ID); err == nil {
+		t.Fatal("重复删除应报错")
+	}
+}
+
+func TestEditUnknownOrderRejected(t *testing.T) {
+	store := openTemp(t)
+	seedGroups(t, store)
+	order := model.LedgerOrder{
+		ID:    "o404",
+		Group: "家",
+		Payer: 0,
+		Lines: []model.LedgerLine{{Name: "火锅", Price: "10", Count: 1, Shares: []int{0}}},
+	}
+	if _, err := store.SaveSettlement(order, ""); err == nil {
+		t.Fatal("编辑不存在的订单应报错")
+	}
+	if got := store.Data().Entries; got != 0 {
+		t.Fatalf("失败时不应写历史: %d", got)
+	}
+}
+
+func TestLegacyHistoryGetsPlaceholderOrder(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ledger.json")
+	legacy := `{"groups":[{"name":"家","members":["张三","李四"]}],"history":[{"user":"李四","date":"2023-02-01","price":"12.50"}]}`
+	if err := os.WriteFile(path, []byte(legacy), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	records := store.Statistics("李四", "家", 2023, 0).Records
+	if len(records) != 1 || records[0].Order == "" {
+		t.Fatalf("旧记录应补上订单号: %+v", records)
+	}
+	detail, err := store.Order(records[0].Order)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !detail.Legacy || detail.Total != "12.50" || detail.Date != "2023-02-01" || detail.Payer != "李四" {
+		t.Fatalf("占位订单 = %+v", detail)
+	}
+
+	// 落盘后再读，占位订单号不变，明细仍然可查。
+	if _, err := store.SaveGroups([]model.LedgerGroup{{Name: "家", Members: []string{"张三", "李四"}}}); err != nil {
+		t.Fatal(err)
+	}
+	reloaded, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reloaded.Order(records[0].Order); err != nil {
+		t.Fatalf("重载后占位订单丢了: %v", err)
+	}
+	if got := reloaded.Statistics("李四", "家", 2023, 0).Total; got != "12.50" {
+		t.Fatalf("重载后统计 = %s", got)
 	}
 }

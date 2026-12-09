@@ -269,8 +269,11 @@ export const useWorkspace = defineStore('workspace', () => {
     )
   }
 
-  /** 订单页每次新开一份，名字按「订单 / 订单 2……」递增；群组留空，由用户在页内先选。 */
-  function openOrderTab(pane?: number): DocState {
+  /**
+   * 订单页每次新开一份，名字按「订单 / 订单 2……」递增；群组留空，由用户在页内先选。
+   * 传 seed 表示在改一张已有订单：id / date 一起带过来，保存时整批覆盖那一条。
+   */
+  function openOrderTab(seed?: LedgerOrderDraft, pane?: number): DocState {
     const target = pane ?? active.value
     const name = toolName('订单')
     const doc = mountDoc(
@@ -279,10 +282,34 @@ export const useWorkspace = defineStore('workspace', () => {
       true,
     )
     doc.kind = 'order'
-    doc.order = { group: '', payer: -1, lines: [] }
-    addOrderLine(doc.order)
+    doc.order = seed
+      ? {
+          id: seed.id,
+          date: seed.date,
+          group: seed.group,
+          payer: seed.payer,
+          lines: seed.lines.map(line => ({
+            id: nextLineId++,
+            name: line.name,
+            price: line.price,
+            count: line.count,
+            shares: [...line.shares],
+          })),
+        }
+      : { id: '', date: '', group: '', payer: -1, lines: [] }
+    if (!doc.order.lines.length) addOrderLine(doc.order)
     attach(target)
     return doc
+  }
+
+  /** 保存成功后收起「正在编辑的那张订单」标签页；两栏都开着就一起收。 */
+  function closeOrderTab(id: string): void {
+    if (!id) return
+    const index = docs.value.findIndex(doc => doc.kind === 'order' && doc.order?.id === id)
+    if (index < 0) return
+    for (const pane of [1, 0] as const) {
+      if (paneTabs.value[pane].includes(index)) void closeDoc(index, pane, true)
+    }
   }
 
   /** 工具页命名：「几何 / 几何 2……」，与订单页一致，重名自动编号。 */
@@ -1530,6 +1557,7 @@ export const useWorkspace = defineStore('workspace', () => {
     openFile,
     openDocById,
     openOrderTab,
+    closeOrderTab,
     openGroupsTab,
     openStatsTab,
     openGeometryTab,

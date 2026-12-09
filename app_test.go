@@ -273,8 +273,12 @@ func TestLedgerBindings(t *testing.T) {
 	if stats.Empty || stats.Total != "33.33" || len(stats.Records) != 1 {
 		t.Fatalf("统计 = %+v", stats)
 	}
-	if got := a.LedgerStatistics("李四", "家", 2024, 0).Members; len(got) != 4 {
-		t.Fatalf("成员并集 = %+v", got)
+	// 统计按群组看：成员下拉只列当前群组的人。
+	if got := a.LedgerStatistics("李四", "家", 2024, 0).Members; len(got) != 3 || got[2] != "王五" {
+		t.Fatalf("群组成员 = %+v", got)
+	}
+	if got := a.LedgerStatistics("赵六", "同事", 2024, 0).Members; len(got) != 1 || got[0] != "赵六" {
+		t.Fatalf("同事成员 = %+v", got)
 	}
 	if _, err := os.Stat(filepath.Join(os.Getenv("APPDATA"), "dream7c Frost", "ledger.json")); err != nil {
 		t.Fatalf("ledger.json 没有落盘: %v", err)

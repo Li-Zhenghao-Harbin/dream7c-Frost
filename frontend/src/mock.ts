@@ -10,6 +10,7 @@ import type {
   LedgerData,
   LedgerGroup,
   LedgerOrder,
+  LedgerOrderDetail,
   LedgerRecord,
   LedgerSettlement,
   LedgerStats,
@@ -129,6 +130,8 @@ interface MockHistory {
   user: string
   date: string
   price: string
+  /** 产生这条记录的订单；旧数据没有。 */
+  order: string
 }
 
 interface MockGroup {
@@ -136,12 +139,25 @@ interface MockGroup {
   members: string[]
 }
 
-const ledgerState: { groups: MockGroup[]; history: MockHistory[] } = {
+/** 一张已入历史的订单，详情弹窗直接读它。 */
+interface MockOrder {
+  id: string
+  date: string
+  group: string
+  payer: string
+  total: string
+  lines: { name: string; price: string; count: number; shares: string[] }[]
+  rows: LedgerSettlement['rows']
+  legacy?: boolean
+}
+
+const ledgerState: { groups: MockGroup[]; history: MockHistory[]; orders: MockOrder[] } = {
   groups: [
     { name: '家', members: ['张三', '李四', '王五'] },
     { name: '同事', members: ['赵六', '钱七'] },
   ],
   history: [],
+  orders: [],
 }
 
 /** 金额统一两位小数，和后端 decimal 的显示保持一致。 */
@@ -164,17 +180,6 @@ function ledgerData(): LedgerData {
     years,
     entries: ledgerState.history.length,
   }
-}
-
-/** 全部群组成员的并集，统计的成员下拉用它。 */
-function ledgerMembers(): string[] {
-  const out: string[] = []
-  ledgerState.groups.forEach(group => {
-    group.members.forEach(name => {
-      if (!out.includes(name)) out.push(name)
-    })
-  })
-  return out
 }
 
 function settleOrder(order: LedgerOrder): LedgerSettlement {
@@ -240,10 +245,9 @@ function settleOrder(order: LedgerOrder): LedgerSettlement {
 
 function ledgerStatistics(member: string, group: string, year: number, month: number): LedgerStats {
   const years = ledgerData().years
-  const members = ledgerMembers()
   const groups = ledgerState.groups.map(item => item.name)
   const stats: LedgerStats = {
-    members,
+    members: [],
     groups,
     years,
     member: '',
@@ -260,16 +264,20 @@ function ledgerStatistics(member: string, group: string, year: number, month: nu
     empty: true,
   }
   stats.group = groups.includes(group) ? group : groups[0] ?? ''
-  if (!members.length) return stats
-  stats.member = members.includes(member) ? member : members[0]
+  const groupMembers = ledgerState.groups.find(item => item.name === stats.group)?.members ?? []
+  // 统计按群组看：成员下拉只列这个群组的人。
+  stats.members = [...groupMembers]
+  if (!stats.members.length) return stats
+  stats.member = stats.members.includes(member) ? member : stats.members[0]
   // year === 0 表示全部年份；负数回落到最新年份。
   stats.year = year >= 0 ? year : years[0] ?? 0
   stats.month = month > 0 && month <= 12 ? month : 0
-  const groupMembers = ledgerState.groups.find(item => item.name === stats.group)?.members ?? []
   if (!ledgerState.history.length) {
     stats.slices = groupMembers.map(name => ({ member: name, amount: '0.00' }))
     return stats
   }
+  // 每条记录归到它指向的订单所在的群组；旧数据没有订单群组，按付款人是否在该群里认。
+  const orderGroups = new Map(ledgerState.orders.map(item => [item.id, item.group]))
 
   const perMember = new Map<string, number>()
   groupMembers.forEach(name => perMember.set(name, 0))
@@ -279,6 +287,12 @@ function ledgerStatistics(member: string, group: string, year: number, month: nu
   const records: LedgerRecord[] = []
   let total = 0
   ledgerState.history.forEach(item => {
+    const owner = orderGroups.get(item.order)
+    if (owner !== undefined) {
+      if (owner !== stats.group) return
+    } else if (!groupMembers.includes(item.user)) {
+      return
+    }
     const [y, m, d] = item.date.split('-').map(Number)
     if ((stats.year > 0 && y !== stats.year) || m < 1 || m > 12) return
     if (stats.month && m !== stats.month) return
@@ -289,7 +303,7 @@ function ledgerStatistics(member: string, group: string, year: number, month: nu
     if (d >= 1 && d <= 31) days[d - 1] += amount
     if (stats.year === 0) yearTotals.set(y, (yearTotals.get(y) ?? 0) + amount)
     total += amount
-    records.push({ date: item.date, member: item.user, amount: money(amount) })
+    records.push({ date: item.date, member: item.user, amount: money(amount), order: item.order })
   })
   records.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
   const slices = groupMembers.map(name => ({ member: name, amount: money(perMember.get(name) ?? 0) }))
@@ -771,13 +785,64 @@ export const mock = {
     const result = settleOrder(order)
     // 与后端一致：日期为空或格式不对时用今天。
     const day = /^\d{4}-\d{2}-\d{2}$/.test(date.trim()) ? date.trim() : today()
+    const id = order.id.trim() || `o${Date.now()}${ledgerState.orders.length}`
+    if (order.id.trim() && !ledgerState.orders.some(item => item.id === id)) {
+      throw new Error('要编辑的订单已不存在，请重新打开')
+    }
+    // 覆盖：这张订单旧的历史先摘掉，再按这次结果重写。
+    ledgerState.history = ledgerState.history.filter(item => item.order !== id)
     let saved = 0
     for (const row of result.rows) {
       if (Number(row.amount) <= 0) continue
-      ledgerState.history.push({ user: row.member, date: day, price: row.amount })
+      ledgerState.history.push({ user: row.member, date: day, price: row.amount, order: id })
       saved += 1
     }
+    const group = ledgerState.groups.find(item => item.name === result.group)
+    const names = group?.members ?? []
+    const bank: MockOrder = {
+      id,
+      date: day,
+      group: result.group,
+      payer: result.payer,
+      total: result.total,
+      lines: order.lines.map(line => ({
+        name: line.name.trim(),
+        price: line.price.trim(),
+        count: line.count,
+        shares: [...new Set(line.shares)].sort((a, b) => a - b).map(at => names[at]).filter(Boolean),
+      })),
+      rows: result.rows.map(row => ({ ...row })),
+    }
+    const at = ledgerState.orders.findIndex(item => item.id === id)
+    if (at >= 0) ledgerState.orders[at] = bank
+    else ledgerState.orders.push(bank)
     return { ...result, saved }
+  },
+
+  getLedgerOrder(id: string): LedgerOrderDetail {
+    const bank = ledgerState.orders.find(item => item.id === id.trim())
+    if (!bank) throw new Error('订单已不存在')
+    return {
+      id: bank.id,
+      date: bank.date,
+      group: bank.group,
+      payer: bank.payer,
+      total: bank.total,
+      lines: bank.lines.map(line => ({ ...line, shares: [...line.shares] })),
+      rows: bank.rows.map(row => ({ ...row })),
+      legacy: Boolean(bank.legacy),
+    }
+  },
+
+  deleteLedgerOrder(id: string): LedgerData {
+    const key = id.trim()
+    const before = ledgerState.orders.length
+    ledgerState.orders = ledgerState.orders.filter(item => item.id !== key)
+    const rest = ledgerState.history.filter(item => item.order !== key)
+    const removed = rest.length !== ledgerState.history.length
+    ledgerState.history = rest
+    if (before === ledgerState.orders.length && !removed) throw new Error('订单已不存在')
+    return ledgerData()
   },
   ledgerStatistics(member: string, group: string, year: number, month: number): LedgerStats {
     return ledgerStatistics(member, group, year, month)

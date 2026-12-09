@@ -766,9 +766,19 @@ func (a *App) SettleLedgerOrder(order model.LedgerOrder) (model.LedgerSettlement
 	return a.ledgerStore().Settle(order)
 }
 
-// SaveLedgerSettlement 结算并把每个人的应付按 date 追加进历史；date 为空或格式不对时用今天。
+// SaveLedgerSettlement 结算并写历史；订单带 id 时整批覆盖那一张，date 为空或格式不对时用今天。
 func (a *App) SaveLedgerSettlement(order model.LedgerOrder, date string) (model.LedgerSettlement, error) {
 	return a.ledgerStore().SaveSettlement(order, date)
+}
+
+// LedgerOrderDetail 返回统计里点开某条记录时的订单详情。
+func (a *App) LedgerOrderDetail(id string) (model.LedgerOrderDetail, error) {
+	return a.ledgerStore().Order(id)
+}
+
+// DeleteLedgerOrder 删掉一张订单与它的全部历史记录。
+func (a *App) DeleteLedgerOrder(id string) (model.LedgerData, error) {
+	return a.ledgerStore().DeleteOrder(id)
 }
 
 // LedgerStatistics 汇总某成员某年（month 为 0 表示全年）的支出明细，
