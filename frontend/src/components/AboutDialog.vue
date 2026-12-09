@@ -17,7 +17,7 @@ function close(): void {
     <div class="hero">
       <img :src="logo" alt="" class="logo" />
       <h1>柒幻 霜降</h1>
-      <p class="version">v {{ workspace.version || '4.2.0' }}</p>
+      <p class="version">v {{ workspace.version || '4.2.2' }}</p>
     </div>
 
     <p class="copyright">总设计师 | 李正浩</p>
